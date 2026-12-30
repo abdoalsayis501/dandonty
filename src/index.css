@@ -1248,10 +1248,10 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: clamp(1.15rem, 3.6dvh, 2rem);
-  padding: max(1.2rem, env(safe-area-inset-top))
+  gap: clamp(0.9rem, 2.8dvh, 1.55rem);
+  padding: max(1rem, env(safe-area-inset-top))
     max(1rem, env(safe-area-inset-right))
-    max(1.8rem, env(safe-area-inset-bottom))
+    max(1.4rem, env(safe-area-inset-bottom))
     max(1rem, env(safe-area-inset-left));
   background: radial-gradient(
     ellipse 75% 65% at 50% 45%,
@@ -1269,7 +1269,7 @@ body {
 
 .hologram-canvas-wrap {
   position: relative;
-  width: min(92vw, 66dvh, 33rem);
+  width: min(88vw, 54dvh, 29rem);
   aspect-ratio: 1 / 1;
   display: grid;
   place-items: center;
@@ -1334,6 +1334,369 @@ body {
   font-size: 1.05rem;
   line-height: 1.6;
   max-width: 22rem;
+}
+
+/* ── Scene 5b: Enchanted Memory Book «أجمل الذكريات» ────────── */
+.book-scene {
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  background: #000000;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+.book-cone-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* Whisper-thin Story progress line at very top */
+.story-progress-track {
+  position: absolute;
+  top: max(0.75rem, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(86vw, 24rem);
+  height: 2.5px;
+  border-radius: 999px;
+  background: rgba(255, 224, 180, 0.16);
+  overflow: hidden;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.story-progress-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: right center;
+  background: linear-gradient(90deg, #ffd166 0%, #ff5c8a 55%, #fff0b8 100%);
+  box-shadow: 0 0 10px rgba(255, 209, 102, 0.7);
+}
+
+/* 3D Memory Photos Touch Stage (WhatsApp Stories) */
+.memory-touch-zone {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 19dvh;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+.memory-perspective {
+  perspective: 1150px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.memory-card {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: min(74vw, 24rem);
+  max-height: min(50dvh, 30rem);
+  padding: 5px;
+  border-radius: 1.25rem;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 209, 102, 0.92) 0%,
+    rgba(255, 92, 138, 0.85) 52%,
+    rgba(255, 240, 184, 0.92) 100%
+  );
+  box-shadow:
+    0 22px 54px rgba(0, 0, 0, 0.68),
+    0 0 28px rgba(255, 92, 138, 0.38),
+    0 0 54px rgba(255, 209, 102, 0.22);
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+  transition: box-shadow 0.28s ease;
+}
+
+.memory-card.is-holding {
+  box-shadow:
+    0 24px 62px rgba(0, 0, 0, 0.72),
+    0 0 38px rgba(255, 209, 102, 0.62),
+    0 0 68px rgba(255, 92, 138, 0.45);
+}
+
+.memory-photo {
+  display: block;
+  max-width: calc(min(74vw, 24rem) - 10px);
+  max-height: calc(min(50dvh, 30rem) - 10px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 0.95rem;
+  background: #0d0307;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+/* Enchanted 3D Book Anchor */
+.book-stage-anchor {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  perspective: 1150px;
+  pointer-events: none;
+}
+
+.magic-book-wrap {
+  position: relative;
+  width: clamp(13rem, 56vw, 18.5rem);
+  aspect-ratio: 3 / 4;
+  transform-style: preserve-3d;
+  transform: translate3d(0, 12vh, -260px) scale(0.3) rotateZ(-6deg);
+  opacity: 0;
+  transition:
+    transform 0.85s cubic-bezier(0.22, 1.15, 0.36, 1),
+    opacity 0.5s ease,
+    filter 1.2s ease;
+}
+
+.magic-book-wrap.is-enter {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1) rotateZ(0deg);
+}
+
+.magic-book-wrap.is-settled {
+  opacity: 1;
+  transform: translate3d(0, 29dvh, -80px) scale(0.62) rotateX(60deg) rotateZ(0deg);
+}
+
+.magic-book-wrap.is-dimming {
+  filter: brightness(0.35);
+  opacity: 0.25;
+  transition:
+    transform 1.35s ease,
+    opacity 1.35s ease,
+    filter 1.35s ease;
+}
+
+/* Inner glowing open-book pages base aligned flush with cover */
+.magic-book-base {
+  position: absolute;
+  inset: 14% 12% 14% 16%;
+  border-radius: 0.45rem 0.75rem 0.75rem 0.45rem;
+  transform-style: preserve-3d;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+  background: linear-gradient(90deg, #5e0929 0%, #2a0413 48%, #5e0929 100%);
+  box-shadow:
+    0 22px 46px rgba(0, 0, 0, 0.8),
+    0 0 38px rgba(255, 209, 102, 0.28);
+}
+
+.magic-book-wrap.is-open .magic-book-base {
+  opacity: 1;
+}
+
+.magic-pages-left,
+.magic-pages-right {
+  position: absolute;
+  top: 4%;
+  bottom: 4%;
+  width: 47%;
+  border-radius: 0.35rem;
+  box-shadow: inset 0 0 18px rgba(166, 111, 20, 0.38);
+}
+
+.magic-pages-left {
+  left: 2%;
+  background: linear-gradient(90deg, #e7c98a 0%, #fff1c9 72%, #d8ae63 100%);
+  transform: rotateY(14deg);
+  transform-origin: right center;
+}
+
+.magic-pages-right {
+  right: 2%;
+  background: linear-gradient(270deg, #e7c98a 0%, #fff1c9 72%, #d8ae63 100%);
+  transform: rotateY(-14deg);
+  transform-origin: left center;
+}
+
+.magic-spine-glow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 28%;
+  transform: translateX(-50%);
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 248, 220, 0.98) 0%,
+    rgba(255, 209, 102, 0.82) 38%,
+    rgba(255, 92, 138, 0.35) 72%,
+    transparent 100%
+  );
+  filter: blur(8px);
+}
+
+/* Two-sided Hinged Front Cover «أجمل الذكريات» hinged open from left spine */
+.magic-book-cover {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform-origin: 20% 50%;
+  transform: rotateY(0deg);
+  transition:
+    transform 0.95s cubic-bezier(0.24, 1.05, 0.36, 1),
+    opacity 0.65s ease 0.2s;
+  pointer-events: none;
+}
+
+.magic-book-wrap.is-open .magic-book-cover {
+  transform: rotateY(-136deg);
+}
+
+.magic-cover-front,
+.magic-cover-back {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.magic-cover-front {
+  transform: rotateY(0deg) translateZ(1px);
+}
+
+/* Inner velvet crimson endpaper revealed when the book opens (no mirrored front text!) */
+.magic-cover-back {
+  inset: 14% 12% 14% 16%;
+  border-radius: 0.5rem 0.85rem 0.85rem 0.5rem;
+  transform: rotateY(180deg) translateZ(1px);
+  background:
+    radial-gradient(ellipse at 35% 40%, rgba(165, 22, 74, 0.55), transparent 65%),
+    linear-gradient(145deg, #4b0722 0%, #240311 65%, #3d061b 100%);
+  border: 1.5px solid rgba(255, 209, 102, 0.45);
+  box-shadow:
+    inset 0 0 0 6px rgba(255, 209, 102, 0.14),
+    0 14px 32px rgba(0, 0, 0, 0.72);
+}
+
+.magic-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  mix-blend-mode: screen;
+}
+
+.magic-cover-fallback {
+  position: absolute;
+  inset: 14% 12% 14% 16%;
+  border-radius: 0.7rem;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 1.85rem;
+  color: var(--gold-pale);
+  background: linear-gradient(145deg, #6e0d34, #320518);
+  border: 2px solid var(--gold);
+}
+
+/* ── Finale WhatsApp Pill Button & In-App Toast ─────────────── */
+.whatsapp-wrap {
+  min-block-size: 2.9rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: translateY(12px) scale(0.94);
+  pointer-events: none;
+  transition:
+    opacity 0.95s ease,
+    transform 0.95s var(--spring-soft);
+}
+
+.whatsapp-wrap.is-shown {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.whatsapp-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.48rem;
+  padding: 0.56rem 1.3rem;
+  min-block-size: 2.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: #25d366;
+  color: #ffffff;
+  font-family: var(--font-body);
+  font-size: clamp(0.95rem, 3.5vw, 1.04rem);
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow:
+    0 6px 20px rgba(37, 211, 102, 0.34),
+    0 0 18px rgba(37, 211, 102, 0.22);
+  transition:
+    transform 0.24s var(--spring-pop),
+    box-shadow 0.24s ease;
+}
+
+.whatsapp-pill:hover {
+  transform: translateY(-1px) scale(1.03);
+  box-shadow:
+    0 8px 26px rgba(37, 211, 102, 0.45),
+    0 0 24px rgba(37, 211, 102, 0.32);
+}
+
+.whatsapp-pill:active {
+  transform: scale(0.96);
+}
+
+.whatsapp-pill:focus-visible {
+  outline: 2.5px solid #fff8f0;
+  outline-offset: 3px;
+}
+
+.whatsapp-icon {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex-shrink: 0;
+}
+
+.inapp-toast {
+  position: fixed;
+  bottom: max(1.4rem, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 0.65rem 1.2rem;
+  border-radius: 999px;
+  background: rgba(24, 6, 14, 0.92);
+  border: 1px solid rgba(37, 211, 102, 0.55);
+  color: var(--ivory);
+  font-size: 0.92rem;
+  font-weight: 600;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  max-width: 90vw;
+  text-align: center;
+  animation: soft-rise 0.3s var(--spring-soft) both;
 }
 
 /* ── Reduced Motion Safety ──────────────────────────────────── */

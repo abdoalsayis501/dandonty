@@ -6,7 +6,7 @@ import type { AmbientBackdropHandle } from '../AmbientBackdrop';
 
 interface PasswordSceneProps {
   backdropRef: React.RefObject<AmbientBackdropHandle | null>;
-  onUnlocked: (photo: ImageBitmap | HTMLImageElement, objectUrl: string) => void;
+  onUnlocked: (photo: ImageBitmap | HTMLImageElement, objectUrl: string, cryptoKey: CryptoKey) => void;
 }
 
 type GatePhase = 'form' | 'right' | 'love' | 'exit';
@@ -87,7 +87,7 @@ export function PasswordScene({ backdropRef, onUnlocked }: PasswordSceneProps) {
 
     // Exit smoothly -> advance to Teaser Scene
     window.setTimeout(() => setPhase('exit'), 5350);
-    window.setTimeout(() => onUnlocked(res.photoBitmap, res.objectUrl), 6050);
+    window.setTimeout(() => onUnlocked(res.photoBitmap, res.objectUrl, res.cryptoKey), 6050);
   };
 
   return (

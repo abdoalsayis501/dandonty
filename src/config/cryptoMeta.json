@@ -6,5 +6,441 @@
   "mime": "image/jpeg",
   "width": 810,
   "height": 812,
-  "bytes": 81902
+  "bytes": 81902,
+  "cover": {
+    "file": "cover.bin",
+    "iv": "CRpMQPlllTLc2cVa",
+    "aad": "dandonty-cover-v1",
+    "mime": "image/jpeg",
+    "width": 768,
+    "height": 1024
+  },
+  "memories": [
+    {
+      "file": "memories/m_00.bin",
+      "iv": "Pzlqty6Kp2BGGevc",
+      "aad": "dandonty-mem-0",
+      "mime": "image/jpeg",
+      "width": 810,
+      "height": 1080,
+      "firstPage": 1,
+      "page": 1
+    },
+    {
+      "file": "memories/m_01.bin",
+      "iv": "GxIEMNQuoe+oBFpi",
+      "aad": "dandonty-mem-1",
+      "mime": "image/jpeg",
+      "width": 810,
+      "height": 1080,
+      "firstPage": 2,
+      "page": 2
+    },
+    {
+      "file": "memories/m_02.bin",
+      "iv": "IOhxHTkh7D7yINMt",
+      "aad": "dandonty-mem-2",
+      "mime": "image/jpeg",
+      "width": 1080,
+      "height": 810,
+      "firstPage": 3,
+      "page": 3
+    },
+    {
+      "file": "memories/m_03.bin",
+      "iv": "2x7uENw87YA+r6L/",
+      "aad": "dandonty-mem-3",
+      "mime": "image/jpeg",
+      "width": 810,
+      "height": 1080,
+      "firstPage": 4,
+      "page": 4
+    },
+    {
+      "file": "memories/m_04.bin",
+      "iv": "1moz4tEd4l3CLt1L",
+      "aad": "dandonty-mem-4",
+      "mime": "image/jpeg",
+      "width": 486,
+      "height": 1080,
+      "firstPage": 5,
+      "page": 5
+    },
+    {
+      "file": "memories/m_05.bin",
+      "iv": "ETF3geF0su0cypEU",
+      "aad": "dandonty-mem-5",
+      "mime": "image/jpeg",
+      "width": 1080,
+      "height": 810,
+      "firstPage": 6,
+      "page": 6
+    },
+    {
+      "file": "memories/m_05.bin",
+      "iv": "ETF3geF0su0cypEU",
+      "aad": "dandonty-mem-5",
+      "mime": "image/jpeg",
+      "width": 1080,
+      "height": 810,
+      "firstPage": 6,
+      "page": 7,
+      "duplicateOfPage": 6
+    },
+    {
+      "file": "memories/m_06.bin",
+      "iv": "160No2ArzRmFHHP2",
+      "aad": "dandonty-mem-6",
+      "mime": "image/jpeg",
+      "width": 810,
+      "height": 1080,
+      "firstPage": 8,
+      "page": 8
+    },
+    {
+      "file": "memories/m_07.bin",
+      "iv": "72sKyX6RS19Glysl",
+      "aad": "dandonty-mem-7",
+      "mime": "image/jpeg",
+      "width": 486,
+      "height": 1080,
+      "firstPage": 9,
+      "page": 9
+    },
+    {
+      "file": "memories/m_08.bin",
+      "iv": "k7Iufz6bUZYCMKg/",
+      "aad": "dandonty-mem-8",
+      "mime": "image/jpeg",
+      "width": 810,
+      "height": 1080,
+      "firstPage": 10,
+      "page": 10
+    },
+    {
+      "file": "memories/m_09.bin",
+      "iv": "v4ExMh5zr1pXC1Bl",
+      "aad": "dandonty-mem-9",
+      "mime": "image/jpeg",
+      "width": 1080,
+      "height": 1071,
+      "firstPage": 11,
+      "page": 11
+    },
+    {
+      "file": "memories/m_10.bin",
+      "iv": "SiNtcZ+cu+D/xY0+",
+      "aad": "dandonty-mem-10",
+      "mime": "image/jpeg",
+      "width": 576,
+      "height": 1024,
+      "firstPage": 12,
+      "page": 12
+    },
+    {
+      "file": "memories/m_11.bin",
+      "iv": "9VJU2TQ3yXlJ0FaQ",
+      "aad": "dandonty-mem-11",
+      "mime": "image/jpeg",
+      "width": 486,
+      "height": 1080,
+      "firstPage": 13,
+      "page": 13
+    },
+    {
+      "file": "memories/m_12.bin",
+      "iv": "o4pQd+HjNdSxcV8E",
+      "aad": "dandonty-mem-12",
+      "mime": "image/jpeg",
+      "width": 486,
+      "height": 1080,
+      "firstPage": 14,
+      "page": 14
+    },
+    {
+      "file": "memories/m_13.bin",
+      "iv": "TFrnHtKkx42EudFN",
+      "aad": "dandonty-mem-13",
+      "mime": "image/jpeg",
+      "width": 832,
+      "height": 832,
+      "firstPage": 15,
+      "page": 15
+    },
+    {
+      "file": "memories/m_14.bin",
+      "iv": "YSDAf+6fly+KSlyf",
+      "aad": "dandonty-mem-14",
+      "mime": "image/jpeg",
+      "width": 608,
+      "height": 1080,
+      "firstPage": 16,
+      "page": 16
+    },
+    {
+      "file": "memories/m_15.bin",
+      "iv": "0LVK0Uil0PAqWOig",
+      "aad": "dandonty-mem-15",
+      "mime": "image/jpeg",
+      "width": 491,
+      "height": 1080,
+      "firstPage": 17,
+      "page": 17
+    },
+    {
+      "file": "memories/m_16.bin",
+      "iv": "edEN7x0FtBvXFa3T",
+      "aad": "dandonty-mem-16",
+      "mime": "image/jpeg",
+      "width": 1080,
+      "height": 810,
+      "firstPage": 18,
+      "page": 18
+    },
+    {
+      "file": "memories/m_17.bin",
+      "iv": "dGzTWEWPqmxXv/q6",
+      "aad": "dandonty-mem-17",
+      "mime": "image/jpeg",
+      "width": 608,
+      "height": 1080,
+      "firstPage": 19,
+      "page": 19
+    },
+    {
+      "file": "memories/m_18.bin",
+      "iv": "L++LC23IcRsvK44g",
+      "aad": "dandonty-mem-18",
+      "mime": "image/jpeg",
+      "width": 556,
+      "height": 1080,
+      "firstPage": 20,
+      "page": 20
+    },
+    {
+      "file": "memories/m_19.bin",
+      "iv": "KA4f1fKouThNmRhG",
+      "aad": "dandonty-mem-19",
+      "mime": "image/jpeg",
+      "width": 491,
+      "height": 1080,
+      "firstPage": 21,
+      "page": 21
+    },
+    {
+      "file": "memories/m_20.bin",
+      "iv": "MGiT2M0boURRF1V/",
+      "aad": "dandonty-mem-20",
+      "mime": "image/jpeg",
+      "width": 491,
+      "height": 1080,
+      "firstPage": 22,
+      "page": 22
+    },
+    {
+      "file": "memories/m_21.bin",
+      "iv": "cIXKm1lj4+aO+Y+M",
+      "aad": "dandonty-mem-21",
+      "mime": "image/jpeg",
+      "width": 491,
+      "height": 1080,
+      "firstPage": 23,
+      "page": 23
+    },
+    {
+      "file": "memories/m_22.bin",
+      "iv": "oL2m1zKDrYFms7Rn",
+      "aad": "dandonty-mem-22",
+      "mime": "image/jpeg",
+      "width": 491,
+      "height": 1080,
+      "firstPage": 24,
+      "page": 24
+    },
+    {
+      "file": "memories/m_23.bin",
+      "iv": "ct7QUFalrHqqdJ8Q",
+      "aad": "dandonty-mem-23",
+      "mime": "image/jpeg",
+      "width": 540,
+      "height": 960,
+      "firstPage": 25,
+      "page": 25
+    },
+    {
+      "file": "memories/m_24.bin",
+      "iv": "33q1e0YchzDThdck",
+      "aad": "dandonty-mem-24",
+      "mime": "image/jpeg",
+      "width": 608,
+      "height": 1080,
+      "firstPage": 26,
+      "page": 26
+    },
+    {
+      "file": "memories/m_25.bin",
+      "iv": "WIvPg73/3+Rph12m",
+      "aad": "dandonty-mem-25",
+      "mime": "image/jpeg",
+      "width": 609,
+      "height": 1080,
+      "firstPage": 27,
+      "page": 27
+    },
+    {
+      "file": "memories/m_26.bin",
+      "iv": "sSw6yhLw2DuHhWjR",
+      "aad": "dandonty-mem-26",
+      "mime": "image/jpeg",
+      "width": 609,
+      "height": 1080,
+      "firstPage": 28,
+      "page": 28
+    },
+    {
+      "file": "memories/m_27.bin",
+      "iv": "2NHAfNvpjoa3YbjD",
+      "aad": "dandonty-mem-27",
+      "mime": "image/jpeg",
+      "width": 609,
+      "height": 1080,
+      "firstPage": 29,
+      "page": 29
+    },
+    {
+      "file": "memories/m_28.bin",
+      "iv": "wXehoqOGRigCAKbO",
+      "aad": "dandonty-mem-28",
+      "mime": "image/jpeg",
+      "width": 609,
+      "height": 1080,
+      "firstPage": 30,
+      "page": 30
+    },
+    {
+      "file": "memories/m_29.bin",
+      "iv": "obcUGMdXpYUbTBzY",
+      "aad": "dandonty-mem-29",
+      "mime": "image/jpeg",
+      "width": 491,
+      "height": 1080,
+      "firstPage": 31,
+      "page": 31
+    },
+    {
+      "file": "memories/m_30.bin",
+      "iv": "dmJWxu/+BlUCEzuZ",
+      "aad": "dandonty-mem-30",
+      "mime": "image/jpeg",
+      "width": 810,
+      "height": 1080,
+      "firstPage": 32,
+      "page": 32
+    },
+    {
+      "file": "memories/m_31.bin",
+      "iv": "pgInb/i0Ka86s7r+",
+      "aad": "dandonty-mem-31",
+      "mime": "image/jpeg",
+      "width": 609,
+      "height": 1080,
+      "firstPage": 33,
+      "page": 33
+    },
+    {
+      "file": "memories/m_32.bin",
+      "iv": "L0DIjFOOfkzCeoVt",
+      "aad": "dandonty-mem-32",
+      "mime": "image/jpeg",
+      "width": 609,
+      "height": 1080,
+      "firstPage": 34,
+      "page": 34
+    },
+    {
+      "file": "memories/m_33.bin",
+      "iv": "Ex0OqxJI04Ji093a",
+      "aad": "dandonty-mem-33",
+      "mime": "image/jpeg",
+      "width": 609,
+      "height": 1080,
+      "firstPage": 35,
+      "page": 35
+    },
+    {
+      "file": "memories/m_34.bin",
+      "iv": "3jgyzo5+kND3p+w+",
+      "aad": "dandonty-mem-34",
+      "mime": "image/jpeg",
+      "width": 609,
+      "height": 1080,
+      "firstPage": 36,
+      "page": 36
+    },
+    {
+      "file": "memories/m_35.bin",
+      "iv": "yg+eAMlonAZiKpla",
+      "aad": "dandonty-mem-35",
+      "mime": "image/jpeg",
+      "width": 609,
+      "height": 1080,
+      "firstPage": 37,
+      "page": 37
+    },
+    {
+      "file": "memories/m_36.bin",
+      "iv": "iA3Bnikddo0EmlrU",
+      "aad": "dandonty-mem-36",
+      "mime": "image/jpeg",
+      "width": 609,
+      "height": 1080,
+      "firstPage": 38,
+      "page": 38
+    },
+    {
+      "file": "memories/m_37.bin",
+      "iv": "kPxIv7RE5lhhkCrp",
+      "aad": "dandonty-mem-37",
+      "mime": "image/jpeg",
+      "width": 810,
+      "height": 1080,
+      "firstPage": 39,
+      "page": 39
+    },
+    {
+      "file": "memories/m_38.bin",
+      "iv": "j15M1ViYTk+5rwLE",
+      "aad": "dandonty-mem-38",
+      "mime": "image/jpeg",
+      "width": 609,
+      "height": 1080,
+      "firstPage": 40,
+      "page": 40
+    },
+    {
+      "file": "memories/m_39.bin",
+      "iv": "1bVDd2nXAAImEJIz",
+      "aad": "dandonty-mem-39",
+      "mime": "image/jpeg",
+      "width": 491,
+      "height": 1080,
+      "firstPage": 41,
+      "page": 41
+    },
+    {
+      "file": "memories/m_40.bin",
+      "iv": "ZHEVSk6TFeezSG07",
+      "aad": "dandonty-mem-40",
+      "mime": "image/jpeg",
+      "width": 491,
+      "height": 1080,
+      "firstPage": 42,
+      "page": 42
+    }
+  ],
+  "memoryStats": {
+    "totalOrderedEntries": 42,
+    "uniqueImages": 41,
+    "pdfPages": 42
+  }
 }

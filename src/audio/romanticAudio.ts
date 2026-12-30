@@ -694,6 +694,79 @@ class RomanticAudioEngine {
     }
   }
 
+  public playBookOpen(): void {
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx || !this.sfxBus || !this.reverbSend) return;
+      const now = ctx.currentTime;
+
+      // Soft parchment page flutter swoosh
+      if (this.noiseBuffer) {
+        const src = ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(650, now);
+        bp.frequency.exponentialRampToValueAtTime(2400, now + 0.35);
+        bp.frequency.exponentialRampToValueAtTime(900, now + 0.72);
+        bp.Q.value = 1.4;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.11, now + 0.14);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.76);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(this.sfxBus);
+        g.connect(this.reverbSend);
+        src.start(now);
+        src.stop(now + 0.8);
+      }
+
+      // Delicate enchanted fairy sparkle arpeggio as starry cone opens
+      const chimes = [698.46, 880, 1046.5, 1318.51, 1567.98];
+      chimes.forEach((hz, i) => {
+        const t = now + 0.1 + i * 0.085;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(hz, t);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.065, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.15);
+        osc.connect(g);
+        g.connect(this.sfxBus!);
+        g.connect(this.reverbSend!);
+        osc.start(t);
+        osc.stop(t + 1.2);
+      });
+    } catch {
+      // Ignore
+    }
+  }
+
+  public playMemoryWhoosh(): void {
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx || !this.sfxBus || !this.reverbSend) return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(784 + Math.random() * 260, now);
+      osc.frequency.exponentialRampToValueAtTime(1174 + Math.random() * 180, now + 0.24);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.018, now + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+      osc.connect(g);
+      g.connect(this.sfxBus);
+      g.connect(this.reverbSend);
+      osc.start(now);
+      osc.stop(now + 0.38);
+    } catch {
+      // Ignore
+    }
+  }
+
   public dispose(): void {
     if (this.schedulerTimer !== null) {
       window.clearInterval(this.schedulerTimer);

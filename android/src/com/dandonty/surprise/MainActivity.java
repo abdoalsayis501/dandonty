@@ -91,6 +91,7 @@ public class MainActivity extends Activity {
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
 
+        webView.addJavascriptInterface(new DandontyBridge(), "DandontyNative");
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -106,7 +107,13 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                return uri == null || !VIRTUAL_HOST.equalsIgnoreCase(uri.getHost());
+                if (uri == null) return true;
+                if (VIRTUAL_HOST.equalsIgnoreCase(uri.getHost())) return false;
+                String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+                if ("whatsapp".equals(scheme) || "https".equals(scheme)) {
+                    openWhatsAppIntent(uri.toString(), uri.toString());
+                }
+                return true;
             }
         });
 
@@ -117,6 +124,52 @@ public class MainActivity extends Activity {
         setContentView(root);
 
         webView.loadUrl(START_URL);
+    }
+
+    private class DandontyBridge {
+        @android.webkit.JavascriptInterface
+        public void openWhatsApp(final String waMeUrl, final String deepLink) {
+            runOnUiThread(() -> openWhatsAppIntent(waMeUrl, deepLink));
+        }
+    }
+
+    private void openWhatsAppIntent(String waMeUrl, String deepLink) {
+        // 1. Try native WhatsApp deep link directly targeting WhatsApp / Business
+        String[] packages = new String[] { "com.whatsapp", "com.whatsapp.w4b" };
+        for (String pkg : packages) {
+            try {
+                android.content.Intent intent = new android.content.Intent(
+                        android.content.Intent.ACTION_VIEW,
+                        Uri.parse(deepLink)
+                );
+                intent.setPackage(pkg);
+                intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+                return;
+            } catch (Exception ignored) {
+                // Try next package
+            }
+        }
+
+        // 2. Fallback to https://wa.me/... (system browser or chooser if available)
+        try {
+            android.content.Intent webIntent = new android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    Uri.parse(waMeUrl)
+            );
+            webIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(webIntent);
+            return;
+        } catch (Exception ignored) {
+            // 3. No handler installed -> show friendly in-app toast without crashing
+        }
+
+        if (webView != null) {
+            webView.evaluateJavascript(
+                    "window.__dandontyToast && window.__dandontyToast('تطبيق واتساب غير مثبت على هذا الجهاز حاليًا 💚');",
+                    null
+            );
+        }
     }
 
     private WebResourceResponse serveAsset(String rawPath) {

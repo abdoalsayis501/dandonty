@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SceneId } from './config/content';
+import { decryptBookCover } from './utils/dateCrypto';
 import { AmbientBackdrop, type AmbientBackdropHandle } from './components/AmbientBackdrop';
 import { PasswordScene } from './components/scenes/PasswordScene';
 import { TeaserScene } from './components/scenes/TeaserScene';
@@ -7,6 +8,7 @@ import { GiftBoxScene } from './components/scenes/GiftBoxScene';
 import { GreetingsScene } from './components/scenes/GreetingsScene';
 import { LetterScene } from './components/scenes/LetterScene';
 import { ComedyScene } from './components/scenes/ComedyScene';
+import { MemoryBookScene } from './components/scenes/MemoryBookScene';
 import { HologramScene } from './components/scenes/HologramScene';
 
 /**
@@ -18,23 +20,36 @@ export default function App() {
   const [scene, setScene] = useState<SceneId>('password');
   const [blackout, setBlackout] = useState(false);
   const [photo, setPhoto] = useState<ImageBitmap | HTMLImageElement | null>(null);
+  const [cryptoKey, setCryptoKey] = useState<CryptoKey | null>(null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
+
   const objectUrlRef = useRef<string | null>(null);
+  const coverUrlRef = useRef<string | null>(null);
   const backdropRef = useRef<AmbientBackdropHandle | null>(null);
 
   useEffect(() => {
     return () => {
-      if (objectUrlRef.current) {
-        URL.revokeObjectURL(objectUrlRef.current);
-      }
+      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+      if (coverUrlRef.current) URL.revokeObjectURL(coverUrlRef.current);
     };
   }, []);
 
   const handleUnlocked = useCallback(
-    (decodedPhoto: ImageBitmap | HTMLImageElement, url: string) => {
+    (decodedPhoto: ImageBitmap | HTMLImageElement, url: string, key: CryptoKey) => {
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
       objectUrlRef.current = url;
       setPhoto(decodedPhoto);
+      setCryptoKey(key);
       setScene('teaser');
+
+      // Preload & decode the «أجمل الذكريات» book cover well ahead of the book scene
+      void decryptBookCover(key)
+        .then((cUrl) => {
+          if (coverUrlRef.current) URL.revokeObjectURL(coverUrlRef.current);
+          coverUrlRef.current = cUrl;
+          setCoverUrl(cUrl);
+        })
+        .catch(() => {});
     },
     [],
   );
@@ -43,14 +58,28 @@ export default function App() {
   const handleGiftOpened = useCallback(() => setScene('greetings'), []);
   const handleGreetingsComplete = useCallback(() => setScene('letter'), []);
   const handleLetterComplete = useCallback(() => setScene('comedy'), []);
-  const handleComedyComplete = useCallback(() => setScene('hologram'), []);
+  const handleComedyComplete = useCallback(() => {
+    // Move directly from the pure-black pause into the «أجمل الذكريات» Book scene
+    setScene('book');
+    window.setTimeout(() => setBlackout(false), 180);
+  }, []);
+  const handleBookComplete = useCallback(() => {
+    // Book finished gradual fade-to-black -> launch Starfield Hologram Finale immediately!
+    setBlackout(true);
+    setScene('hologram');
+    // Free cover image URL once book scene is finished
+    if (coverUrlRef.current) {
+      URL.revokeObjectURL(coverUrlRef.current);
+      coverUrlRef.current = null;
+      setCoverUrl(null);
+    }
+  }, []);
   const handleHologramRevealStarted = useCallback(() => {
-    // Lift blackout gently as stars begin to awaken inside the void
     window.setTimeout(() => setBlackout(false), 120);
   }, []);
 
   const ambientIntensity =
-    scene === 'hologram' ? 0.35 : scene === 'letter' ? 0.68 : 1;
+    scene === 'book' ? 0 : scene === 'hologram' ? 0.35 : scene === 'letter' ? 0.68 : 1;
 
   return (
     <main className="app-stage">
@@ -83,6 +112,14 @@ export default function App() {
           backdropRef={backdropRef}
           onBlackout={setBlackout}
           onComplete={handleComedyComplete}
+        />
+      )}
+
+      {scene === 'book' && (
+        <MemoryBookScene
+          coverUrl={coverUrl}
+          cryptoKey={cryptoKey}
+          onComplete={handleBookComplete}
         />
       )}
 

@@ -44,8 +44,16 @@ export const CONTENT = {
     together: 'دا حتى الهدية مش هتحلى غير بوجودنا سوا يابنت يا دودو 😁',
     takeThis: 'خد دي ....',
   },
+  book: {
+    title: 'أجمل الذكريات',
+    coverAlt: 'كتاب أجمل الذكريات',
+  },
   finale: {
     caption: 'سوا سوا طول العمر بإذن الله\u00A0🫂❤️',
+    whatsappLabel: 'واتساب',
+    whatsappPhone: '201028793940',
+    whatsappMessage: 'بحبك ومبسوطة إنك في حياتي 🫂♥️ وعاوزة بوسة فعلًا بقى 😂♥️',
+    whatsappMissing: 'تطبيق واتساب غير مثبت على هذا الجهاز حاليًا 💚',
   },
 } as const;
 
@@ -56,4 +64,5 @@ export type SceneId =
   | 'greetings'
   | 'letter'
   | 'comedy'
+  | 'book'
   | 'hologram';

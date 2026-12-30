@@ -3,6 +3,18 @@ import cryptoMeta from '../config/cryptoMeta.json';
 const ARABIC_INDIC = '٠١٢٣٤٥٦٧٨٩';
 const EXT_ARABIC_INDIC = '۰۱۲۳۴۵۶۷۸۹';
 
+export interface MemoryMetaEntry {
+  file: string;
+  iv: string;
+  aad: string;
+  mime: string;
+  width: number;
+  height: number;
+  page: number;
+  firstPage?: number;
+  duplicateOfPage?: number;
+}
+
 /**
  * Normalizes flexible date inputs (including Arabic-Indic digits and
  * leading zeros or `-`, `.`, spaces) to canonical `D/M/YYYY` format.
@@ -63,8 +75,17 @@ export async function prefetchEncryptedMoment(): Promise<ArrayBuffer> {
   return buf;
 }
 
+export function getMemoriesManifest(): MemoryMetaEntry[] {
+  return (cryptoMeta as { memories?: MemoryMetaEntry[] }).memories ?? [];
+}
+
 export type VerifyResult =
-  | { ok: true; photoBitmap: ImageBitmap | HTMLImageElement; objectUrl: string }
+  | {
+      ok: true;
+      photoBitmap: ImageBitmap | HTMLImageElement;
+      objectUrl: string;
+      cryptoKey: CryptoKey;
+    }
   | { ok: false; reason: 'wrong_date' | 'load_error' };
 
 function loadImageElement(objectUrl: string): Promise<HTMLImageElement> {
@@ -80,7 +101,8 @@ function loadImageElement(objectUrl: string): Promise<HTMLImageElement> {
 /**
  * Verifies the entered date by deriving an AES-256-GCM key via PBKDF2-SHA256
  * (310,000 iterations) and attempting authenticated decryption of `moment.bin`.
- * Neither the expected date nor the plaintext portrait exists in client code.
+ * Returns the derived in-memory `CryptoKey` so book cover & memory photos can
+ * be decrypted on demand inside a sliding window without ever storing secrets.
  */
 export async function verifyAndDecryptMoment(rawInput: string): Promise<VerifyResult> {
   const normalized = normalizeDateInput(rawInput);
@@ -153,8 +175,65 @@ export async function verifyAndDecryptMoment(rawInput: string): Promise<VerifyRe
     } else {
       photoBitmap = await loadImageElement(objectUrl);
     }
-    return { ok: true, photoBitmap, objectUrl };
+    return { ok: true, photoBitmap, objectUrl, cryptoKey: aesKey };
   } catch {
     return { ok: false, reason: 'load_error' };
   }
+}
+
+async function decryptAssetToUrl(
+  aesKey: CryptoKey,
+  fileRel: string,
+  ivB64: string,
+  aadStr: string,
+  mime: string,
+): Promise<string> {
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      res = await fetch(`./data/${fileRel}`, { cache: 'default' });
+      if (res.ok) break;
+    } catch {
+      res = null;
+    }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  if (!res || !res.ok) {
+    throw new Error(`Asset fetch failed: ${fileRel} (${res?.status ?? 'network'})`);
+  }
+  const encrypted = await res.arrayBuffer();
+  const iv = base64ToBytes(ivB64);
+  const aad = new TextEncoder().encode(aadStr);
+  const plaintext = await window.crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv, additionalData: aad },
+    aesKey,
+    encrypted,
+  );
+  const blob = new Blob([plaintext], { type: mime });
+  return URL.createObjectURL(blob);
+}
+
+/**
+ * Decrypts and decodes the «أجمل الذكريات» book cover ahead of time
+ * so the book scene starts instantly with zero pop-in.
+ */
+export async function decryptBookCover(aesKey: CryptoKey): Promise<string> {
+  const cover = (cryptoMeta as { cover?: { file: string; iv: string; aad: string; mime: string } }).cover;
+  if (!cover) throw new Error('Missing cover metadata');
+  const url = await decryptAssetToUrl(aesKey, cover.file, cover.iv, cover.aad, cover.mime);
+  // Pre-decode image bitmap so first paint is instant
+  await loadImageElement(url).catch(() => {});
+  return url;
+}
+
+/**
+ * Decrypts and decodes a single memory photo entry for the sliding window cache.
+ */
+export async function decryptMemoryEntry(
+  aesKey: CryptoKey,
+  entry: MemoryMetaEntry,
+): Promise<string> {
+  const url = await decryptAssetToUrl(aesKey, entry.file, entry.iv, entry.aad, entry.mime);
+  await loadImageElement(url).catch(() => {});
+  return url;
 }
