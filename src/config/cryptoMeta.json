@@ -77,17 +77,6 @@
       "page": 6
     },
     {
-      "file": "memories/m_05.bin",
-      "iv": "ETF3geF0su0cypEU",
-      "aad": "dandonty-mem-5",
-      "mime": "image/jpeg",
-      "width": 1080,
-      "height": 810,
-      "firstPage": 6,
-      "page": 7,
-      "duplicateOfPage": 6
-    },
-    {
       "file": "memories/m_06.bin",
       "iv": "160No2ArzRmFHHP2",
       "aad": "dandonty-mem-6",
@@ -95,7 +84,7 @@
       "width": 810,
       "height": 1080,
       "firstPage": 8,
-      "page": 8
+      "page": 7
     },
     {
       "file": "memories/m_07.bin",
@@ -105,7 +94,7 @@
       "width": 486,
       "height": 1080,
       "firstPage": 9,
-      "page": 9
+      "page": 8
     },
     {
       "file": "memories/m_08.bin",
@@ -115,7 +104,7 @@
       "width": 810,
       "height": 1080,
       "firstPage": 10,
-      "page": 10
+      "page": 9
     },
     {
       "file": "memories/m_09.bin",
@@ -125,7 +114,7 @@
       "width": 1080,
       "height": 1071,
       "firstPage": 11,
-      "page": 11
+      "page": 10
     },
     {
       "file": "memories/m_10.bin",
@@ -135,7 +124,7 @@
       "width": 576,
       "height": 1024,
       "firstPage": 12,
-      "page": 12
+      "page": 11
     },
     {
       "file": "memories/m_11.bin",
@@ -145,7 +134,7 @@
       "width": 486,
       "height": 1080,
       "firstPage": 13,
-      "page": 13
+      "page": 12
     },
     {
       "file": "memories/m_12.bin",
@@ -155,7 +144,7 @@
       "width": 486,
       "height": 1080,
       "firstPage": 14,
-      "page": 14
+      "page": 13
     },
     {
       "file": "memories/m_13.bin",
@@ -165,7 +154,7 @@
       "width": 832,
       "height": 832,
       "firstPage": 15,
-      "page": 15
+      "page": 14
     },
     {
       "file": "memories/m_14.bin",
@@ -175,7 +164,7 @@
       "width": 608,
       "height": 1080,
       "firstPage": 16,
-      "page": 16
+      "page": 15
     },
     {
       "file": "memories/m_15.bin",
@@ -185,7 +174,7 @@
       "width": 491,
       "height": 1080,
       "firstPage": 17,
-      "page": 17
+      "page": 16
     },
     {
       "file": "memories/m_16.bin",
@@ -195,7 +184,7 @@
       "width": 1080,
       "height": 810,
       "firstPage": 18,
-      "page": 18
+      "page": 17
     },
     {
       "file": "memories/m_17.bin",
@@ -205,7 +194,7 @@
       "width": 608,
       "height": 1080,
       "firstPage": 19,
-      "page": 19
+      "page": 18
     },
     {
       "file": "memories/m_18.bin",
@@ -215,7 +204,7 @@
       "width": 556,
       "height": 1080,
       "firstPage": 20,
-      "page": 20
+      "page": 19
     },
     {
       "file": "memories/m_19.bin",
@@ -225,7 +214,7 @@
       "width": 491,
       "height": 1080,
       "firstPage": 21,
-      "page": 21
+      "page": 20
     },
     {
       "file": "memories/m_20.bin",
@@ -235,7 +224,7 @@
       "width": 491,
       "height": 1080,
       "firstPage": 22,
-      "page": 22
+      "page": 21
     },
     {
       "file": "memories/m_21.bin",
@@ -245,7 +234,7 @@
       "width": 491,
       "height": 1080,
       "firstPage": 23,
-      "page": 23
+      "page": 22
     },
     {
       "file": "memories/m_22.bin",
@@ -255,7 +244,7 @@
       "width": 491,
       "height": 1080,
       "firstPage": 24,
-      "page": 24
+      "page": 23
     },
     {
       "file": "memories/m_23.bin",
@@ -265,7 +254,7 @@
       "width": 540,
       "height": 960,
       "firstPage": 25,
-      "page": 25
+      "page": 24
     },
     {
       "file": "memories/m_24.bin",
@@ -275,7 +264,7 @@
       "width": 608,
       "height": 1080,
       "firstPage": 26,
-      "page": 26
+      "page": 25
     },
     {
       "file": "memories/m_25.bin",
@@ -285,7 +274,7 @@
       "width": 609,
       "height": 1080,
       "firstPage": 27,
-      "page": 27
+      "page": 26
     },
     {
       "file": "memories/m_26.bin",
@@ -295,7 +284,7 @@
       "width": 609,
       "height": 1080,
       "firstPage": 28,
-      "page": 28
+      "page": 27
     },
     {
       "file": "memories/m_27.bin",
@@ -305,7 +294,7 @@
       "width": 609,
       "height": 1080,
       "firstPage": 29,
-      "page": 29
+      "page": 28
     },
     {
       "file": "memories/m_28.bin",
@@ -315,7 +304,7 @@
       "width": 609,
       "height": 1080,
       "firstPage": 30,
-      "page": 30
+      "page": 29
     },
     {
       "file": "memories/m_29.bin",
@@ -325,7 +314,7 @@
       "width": 491,
       "height": 1080,
       "firstPage": 31,
-      "page": 31
+      "page": 30
     },
     {
       "file": "memories/m_30.bin",
@@ -335,7 +324,7 @@
       "width": 810,
       "height": 1080,
       "firstPage": 32,
-      "page": 32
+      "page": 31
     },
     {
       "file": "memories/m_31.bin",
@@ -345,7 +334,7 @@
       "width": 609,
       "height": 1080,
       "firstPage": 33,
-      "page": 33
+      "page": 32
     },
     {
       "file": "memories/m_32.bin",
@@ -355,7 +344,7 @@
       "width": 609,
       "height": 1080,
       "firstPage": 34,
-      "page": 34
+      "page": 33
     },
     {
       "file": "memories/m_33.bin",
@@ -365,7 +354,7 @@
       "width": 609,
       "height": 1080,
       "firstPage": 35,
-      "page": 35
+      "page": 34
     },
     {
       "file": "memories/m_34.bin",
@@ -375,7 +364,7 @@
       "width": 609,
       "height": 1080,
       "firstPage": 36,
-      "page": 36
+      "page": 35
     },
     {
       "file": "memories/m_35.bin",
@@ -385,7 +374,7 @@
       "width": 609,
       "height": 1080,
       "firstPage": 37,
-      "page": 37
+      "page": 36
     },
     {
       "file": "memories/m_36.bin",
@@ -395,7 +384,7 @@
       "width": 609,
       "height": 1080,
       "firstPage": 38,
-      "page": 38
+      "page": 37
     },
     {
       "file": "memories/m_37.bin",
@@ -405,7 +394,7 @@
       "width": 810,
       "height": 1080,
       "firstPage": 39,
-      "page": 39
+      "page": 38
     },
     {
       "file": "memories/m_38.bin",
@@ -415,7 +404,7 @@
       "width": 609,
       "height": 1080,
       "firstPage": 40,
-      "page": 40
+      "page": 39
     },
     {
       "file": "memories/m_39.bin",
@@ -425,7 +414,7 @@
       "width": 491,
       "height": 1080,
       "firstPage": 41,
-      "page": 41
+      "page": 40
     },
     {
       "file": "memories/m_40.bin",
@@ -435,11 +424,11 @@
       "width": 491,
       "height": 1080,
       "firstPage": 42,
-      "page": 42
+      "page": 41
     }
   ],
   "memoryStats": {
-    "totalOrderedEntries": 42,
+    "totalOrderedEntries": 41,
     "uniqueImages": 41,
     "pdfPages": 42
   }

@@ -13,14 +13,15 @@ interface MemoryBookSceneProps {
   onComplete: () => void;
 }
 
-type BookStage = 'enter' | 'settle' | 'open' | 'beam' | 'photos' | 'fadeout';
+type BookStage = 'enter' | 'settle' | 'open' | 'beam' | 'photos' | 'closing' | 'fadeout';
 type PhotoPhase = 'enter' | 'hold' | 'exit';
 
 const ENTER_MS = 700;
 const HOLD_MS = 1500;
 const EXIT_MS = 700;
 const HOLD_THRESHOLD_MS = 220;
-const FADE_TO_BLACK_MS = 1550;
+const BOOK_CLOSE_MS = 1350;
+const FADE_TO_BLACK_MS = 1150;
 
 interface ConeStar {
   u: number; // -1..1 horizontal fraction inside cone width
@@ -41,6 +42,17 @@ interface FrameSpark {
   alpha: number;
   color: string;
   phase: number;
+}
+
+interface BurstSpark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  life: number;
+  maxLife: number;
+  color: string;
 }
 
 function easeOutCubic(t: number): number {
@@ -83,6 +95,8 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
 
   const coneSpreadRef = useRef(0); // 0=closed, 1=full starry portal cone
   const fadeProgressRef = useRef(0); // 0=bright, 1=pure black fade-out
+  const closingElapsedRef = useRef(0);
+  const sparkBurstQueueRef = useRef<Array<{ count: number; spread: number }>>([]);
 
   // Photo phase state machine driven inside RAF so Press & Hold freezes with frame accuracy!
   const photoPhaseRef = useRef<PhotoPhase>('enter');
@@ -198,6 +212,7 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
     timers.push(
       window.setTimeout(() => {
         setBookStage('open');
+        sparkBurstQueueRef.current.push({ count: 36, spread: 1.0 });
         romanticAudio.playBookOpen();
       }, 1680),
     );
@@ -205,7 +220,10 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
     timers.push(
       window.setTimeout(() => {
         if (totalMemories === 0) {
-          setBookStage('fadeout');
+          setBookStage('closing');
+          closingElapsedRef.current = 0;
+          sparkBurstQueueRef.current.push({ count: 28, spread: 0.85 });
+          romanticAudio.playBookClose();
           return;
         }
         setBookStage('photos');
@@ -219,7 +237,7 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
     return () => timers.forEach((id) => window.clearTimeout(id));
   }, [totalMemories]);
 
-  // Dedicated helper to advance to the next photo OR trigger gradual fade-to-black on last photo
+  // Dedicated helper to advance to the next photo OR trigger smooth beam retract + book close on last photo
   const triggerExitAndAdvance = useCallback(() => {
     if (advancingRef.current || completedRef.current) return;
     if (bookStageRef.current !== 'photos') return;
@@ -229,9 +247,9 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
     photoElapsedRef.current = 0;
 
     if (activeIndexRef.current >= totalMemories - 1) {
-      // Last photo exiting -> simultaneously dim cone beam, book & entire scene gradually to black!
-      setBookStage('fadeout');
-      romanticAudio.setMood('blackout');
+      // Wait for the final photo exit card animation to complete cleanly,
+      // then retract the starry cone beam and smoothly close the book!
+      sparkBurstQueueRef.current.push({ count: 18, spread: 0.7 });
     }
   }, [totalMemories]);
 
@@ -326,6 +344,9 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
       phase: Math.random() * Math.PI * 2,
     }));
 
+    const burstSparks: BurstSpark[] = [];
+    const burstColors = ['#fff0b8', '#ffd166', '#ff8fab', '#ff5c8a', '#e6007e'];
+
     let rafId = 0;
     let lastTs = performance.now();
 
@@ -335,19 +356,47 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
       const dtMs = rawDt * 1000;
       const stage = bookStageRef.current;
 
-      // Smoothly animate cone opening spread
+      // Consume queued golden/pink spark bursts emitted on open & close
+      while (sparkBurstQueueRef.current.length > 0) {
+        const req = sparkBurstQueueRef.current.shift()!;
+        const originX = width * 0.5;
+        const originY = height * 0.77;
+        for (let i = 0; i < req.count; i++) {
+          const ang = -Math.PI * (0.12 + Math.random() * 0.76);
+          const spd = (95 + Math.random() * 240) * req.spread;
+          burstSparks.push({
+            x: originX + (Math.random() - 0.5) * 44,
+            y: originY + (Math.random() - 0.5) * 14,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 30,
+            size: 1.8 + Math.random() * 3.1,
+            life: 0,
+            maxLife: 0.75 + Math.random() * 0.9,
+            color: burstColors[Math.floor(Math.random() * burstColors.length)],
+          });
+        }
+      }
+
+      // Smoothly animate cone opening & retracting spread
       const targetCone =
         stage === 'beam' || stage === 'photos'
           ? 1
-          : stage === 'fadeout'
-            ? 0.06
-            : stage === 'open'
-              ? 0.35
-              : 0;
-      const coneRate = stage === 'fadeout' ? 2.2 : 3.4;
+          : stage === 'open'
+            ? 0.38
+            : 0;
+      const coneRate = stage === 'closing' ? 3.8 : stage === 'fadeout' ? 5.2 : 3.2;
       coneSpreadRef.current += (targetCone - coneSpreadRef.current) * Math.min(1, rawDt * coneRate);
 
-      // Gradual Fade-to-Black while last photo exits
+      // Hold 'closing' while starry beam retracts & 3D book cover shuts smoothly
+      if (stage === 'closing') {
+        closingElapsedRef.current += dtMs;
+        if (closingElapsedRef.current >= BOOK_CLOSE_MS) {
+          setBookStage('fadeout');
+          bookStageRef.current = 'fadeout';
+        }
+      }
+
+      // Quietly fade the closed book & scene to pure black before transition phrases begin
       if (stage === 'fadeout' && !completedRef.current) {
         fadeProgressRef.current = Math.min(1, fadeProgressRef.current + dtMs / FADE_TO_BLACK_MS);
         setSceneOpacity(1 - easeInOutCubic(fadeProgressRef.current));
@@ -517,11 +566,22 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
         ctx.restore();
       }
 
-      // 4. Accompanying soft pink/gold drifting sparks during book open & memories
-      if (stage === 'open' || stage === 'beam' || stage === 'photos' || stage === 'fadeout') {
+      // 4. Accompanying soft pink/gold drifting sparks during book open, memories & close
+      if (
+        stage === 'open' ||
+        stage === 'beam' ||
+        stage === 'photos' ||
+        stage === 'closing' ||
+        stage === 'fadeout'
+      ) {
         ctx.save();
         const tSec = now / 1000;
-        const mult = stage === 'fadeout' ? 1 - fadeProgressRef.current : 1;
+        const mult =
+          stage === 'fadeout'
+            ? 1 - fadeProgressRef.current
+            : stage === 'closing'
+              ? Math.max(0.15, 1 - closingElapsedRef.current / BOOK_CLOSE_MS)
+              : 1;
         for (const sp of sparks) {
           sp.x += sp.vx * rawDt;
           sp.y += sp.vy * rawDt;
@@ -539,9 +599,37 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
         ctx.restore();
       }
 
+      // 4b. Active golden/pink puff bursts emitted on book open & close
+      if (burstSparks.length > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        for (let i = burstSparks.length - 1; i >= 0; i--) {
+          const b = burstSparks[i];
+          b.life += rawDt;
+          if (b.life >= b.maxLife) {
+            burstSparks.splice(i, 1);
+            continue;
+          }
+          b.x += b.vx * rawDt;
+          b.y += b.vy * rawDt;
+          b.vx *= Math.pow(0.28, rawDt);
+          b.vy = b.vy * Math.pow(0.32, rawDt) + 95 * rawDt; // gentle gravity drift
+          const lifeT = b.life / b.maxLife;
+          const alpha = (1 - lifeT) * (1 - lifeT);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = b.color;
+          ctx.shadowColor = b.color;
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.size * (1 - lifeT * 0.45), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       // 5. Drive 3D Photo Card transform & micro-zoom smoothly at 60fps
       const card = photoCardRef.current;
-      if (card && (stage === 'photos' || stage === 'fadeout')) {
+      if (card && stage === 'photos') {
         const phase = photoPhaseRef.current;
         if (!isHoldingRef.current) {
           photoElapsedRef.current += dtMs;
@@ -596,8 +684,13 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
           if (p >= 1 && stage === 'photos') {
             const nextIdx = activeIndexRef.current + 1;
             if (nextIdx >= totalMemories) {
-              setBookStage('fadeout');
-              romanticAudio.setMood('blackout');
+              // Last unique photo finished -> retract starry beam, close book smoothly with sparkles!
+              card.style.opacity = '0';
+              closingElapsedRef.current = 0;
+              bookStageRef.current = 'closing';
+              setBookStage('closing');
+              sparkBurstQueueRef.current.push({ count: 32, spread: 0.92 });
+              romanticAudio.playBookClose();
             } else {
               const nextEntry = memories[nextIdx];
               const cachedUrl = fileUrlMapRef.current.get(nextEntry.file) ?? null;
@@ -646,10 +739,11 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
     'magic-book-wrap',
     bookStage === 'enter' ? 'is-enter' : '',
     bookStage === 'settle' ? 'is-settled' : '',
-    bookStage === 'open' || bookStage === 'beam' || bookStage === 'photos' || bookStage === 'fadeout'
+    bookStage === 'open' || bookStage === 'beam' || bookStage === 'photos'
       ? 'is-settled is-open'
       : '',
-    bookStage === 'fadeout' ? 'is-dimming' : '',
+    bookStage === 'closing' ? 'is-settled is-closing' : '',
+    bookStage === 'fadeout' ? 'is-settled is-closing is-dimming' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -665,7 +759,7 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
       <canvas ref={canvasRef} className="book-cone-canvas" aria-hidden="true" />
 
       {/* Subtle top Story progress filament */}
-      {(bookStage === 'photos' || bookStage === 'fadeout') && totalMemories > 0 && (
+      {bookStage === 'photos' && totalMemories > 0 && (
         <div className="story-progress-track" aria-hidden="true">
           <div
             ref={progressBarRef}
@@ -678,7 +772,7 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
       )}
 
       {/* 3D Floating Memory Photo Stage (WhatsApp Stories Press & Hold / Quick Tap) */}
-      {(bookStage === 'photos' || bookStage === 'fadeout') && (
+      {bookStage === 'photos' && (
         <div
           className="memory-touch-zone"
           onPointerDown={handlePointerDown}

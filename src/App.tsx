@@ -9,6 +9,7 @@ import { GreetingsScene } from './components/scenes/GreetingsScene';
 import { LetterScene } from './components/scenes/LetterScene';
 import { ComedyScene } from './components/scenes/ComedyScene';
 import { MemoryBookScene } from './components/scenes/MemoryBookScene';
+import { SpecialMemoryScene } from './components/scenes/SpecialMemoryScene';
 import { HologramScene } from './components/scenes/HologramScene';
 
 /**
@@ -64,9 +65,9 @@ export default function App() {
     window.setTimeout(() => setBlackout(false), 180);
   }, []);
   const handleBookComplete = useCallback(() => {
-    // Book finished gradual fade-to-black -> launch Starfield Hologram Finale immediately!
-    setBlackout(true);
-    setScene('hologram');
+    // Book retracted beam, smoothly closed, and faded quietly -> begin v3.0.0 Special Memory sequence!
+    setBlackout(false);
+    setScene('special');
     // Free cover image URL once book scene is finished
     if (coverUrlRef.current) {
       URL.revokeObjectURL(coverUrlRef.current);
@@ -74,12 +75,25 @@ export default function App() {
       setCoverUrl(null);
     }
   }, []);
+  const handleSpecialComplete = useCallback(() => {
+    // Finished «وأجمل صورة في السنة» fade-to-black -> launch Starfield Hologram Finale immediately!
+    setBlackout(true);
+    setScene('hologram');
+  }, []);
   const handleHologramRevealStarted = useCallback(() => {
     window.setTimeout(() => setBlackout(false), 120);
   }, []);
 
   const ambientIntensity =
-    scene === 'book' ? 0 : scene === 'hologram' ? 0.35 : scene === 'letter' ? 0.68 : 1;
+    scene === 'book'
+      ? 0
+      : scene === 'special'
+        ? 0.55
+        : scene === 'hologram'
+          ? 0.35
+          : scene === 'letter'
+            ? 0.68
+            : 1;
 
   return (
     <main className="app-stage">
@@ -120,6 +134,14 @@ export default function App() {
           coverUrl={coverUrl}
           cryptoKey={cryptoKey}
           onComplete={handleBookComplete}
+        />
+      )}
+
+      {scene === 'special' && (
+        <SpecialMemoryScene
+          backdropRef={backdropRef}
+          onBlackout={setBlackout}
+          onComplete={handleSpecialComplete}
         />
       )}
 

@@ -1,0 +1,12 @@
+{
+  "name": "A❤️D",
+  "short_name": "A❤️D",
+  "description": "مفاجأة خاصة من القلب",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#080205",
+  "theme_color": "#12040a",
+  "lang": "ar",
+  "dir": "rtl"
+}

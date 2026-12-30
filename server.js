@@ -13,10 +13,15 @@ const MIME = {
   '.js': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.m4a': 'audio/mp4',
+  '.mp3': 'audio/mpeg',
   '.bin': 'application/octet-stream',
   '.woff2': 'font/woff2',
   '.ico': 'image/x-icon',
@@ -40,8 +45,30 @@ const server = http.createServer((req, res) => {
 
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME[ext] || 'application/octet-stream';
+  const stat = fs.statSync(filePath);
+  const range = req.headers.range;
+
+  if (range && (contentType.startsWith('video/') || contentType.startsWith('audio/'))) {
+    const parts = range.replace(/bytes=/, '').split('-');
+    const start = Number.parseInt(parts[0], 10);
+    const end = parts[1] ? Number.parseInt(parts[1], 10) : stat.size - 1;
+    if (!Number.isNaN(start) && start >= 0 && start <= end && end < stat.size) {
+      res.writeHead(206, {
+        'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': end - start + 1,
+        'Content-Type': contentType,
+        'X-Content-Type-Options': 'nosniff',
+      });
+      fs.createReadStream(filePath, { start, end }).pipe(res);
+      return;
+    }
+  }
+
   res.writeHead(200, {
     'Content-Type': contentType,
+    'Content-Length': stat.size,
+    'Accept-Ranges': 'bytes',
     'X-Content-Type-Options': 'nosniff',
     'Cache-Control': ext === '.html' ? 'no-store' : 'public, max-age=3600',
   });

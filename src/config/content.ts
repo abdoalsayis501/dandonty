@@ -48,6 +48,14 @@ export const CONTENT = {
     title: 'أجمل الذكريات',
     coverAlt: 'كتاب أجمل الذكريات',
   },
+  specialMemory: {
+    introLine: 'وأجمل ذكرى في السنة كلها',
+    suspenseWord: 'هي',
+    voiceIntroLine: 'وأنا كمان عاوز أقولك حاجة',
+    beforeHologramLine: 'وأجمل صورة في السنة',
+    videoSrc: './media/special-memory.mp4',
+    voiceSrc: './media/voice-note.m4a',
+  },
   finale: {
     caption: 'سوا سوا طول العمر بإذن الله\u00A0🫂❤️',
     whatsappLabel: 'واتساب',
@@ -65,4 +73,5 @@ export type SceneId =
   | 'letter'
   | 'comedy'
   | 'book'
+  | 'special'
   | 'hologram';

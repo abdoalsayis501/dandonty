@@ -8,7 +8,15 @@
  * - Graceful error handling if browser restricts or lacks Web Audio
  */
 
-export type MusicMood = 'romantic' | 'fireworks' | 'letter' | 'comic' | 'blackout' | 'hologram';
+export type MusicMood =
+  | 'romantic'
+  | 'fireworks'
+  | 'letter'
+  | 'comic'
+  | 'blackout'
+  | 'silent'
+  | 'voiceover'
+  | 'hologram';
 
 // Note helper (MIDI -> Hz)
 function midiToHz(midi: number): number {
@@ -56,6 +64,7 @@ class RomanticAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private musicBus: GainNode | null = null;
+  private musicReverbSend: GainNode | null = null;
   private sfxBus: GainNode | null = null;
   private padFilter: BiquadFilterNode | null = null;
   private reverbSend: GainNode | null = null;
@@ -114,6 +123,12 @@ class RomanticAudioEngine {
       reverb.connect(reverbReturn);
       reverbReturn.connect(comp);
 
+      // Dedicated reverb bus for background music so ducking/silencing music
+      // also completely ducks/silences its reverb tail (zero bleed during video!)
+      const musicReverbSend = ctx.createGain();
+      musicReverbSend.gain.value = 0.0001;
+      musicReverbSend.connect(reverbSend);
+
       // Short noise buffer for soft firework crackle, ribbon rustle & piano hammer feel
       const nLen = ctx.sampleRate * 1.6;
       const nBuf = ctx.createBuffer(1, nLen, ctx.sampleRate);
@@ -124,6 +139,7 @@ class RomanticAudioEngine {
 
       this.masterGain = master;
       this.musicBus = musicBus;
+      this.musicReverbSend = musicReverbSend;
       this.sfxBus = sfxBus;
       this.padFilter = padFilter;
       this.reverbSend = reverbSend;
@@ -196,6 +212,11 @@ class RomanticAudioEngine {
         this.musicBus.gain.setValueAtTime(0.0001, now);
         this.musicBus.gain.exponentialRampToValueAtTime(0.68, now + 2.4);
       }
+      if (this.musicReverbSend) {
+        this.musicReverbSend.gain.cancelScheduledValues(now);
+        this.musicReverbSend.gain.setValueAtTime(0.0001, now);
+        this.musicReverbSend.gain.exponentialRampToValueAtTime(1.0, now + 2.4);
+      }
 
       // Schedule lookahead loop (rock-solid timing without drift)
       const pump = () => {
@@ -216,35 +237,100 @@ class RomanticAudioEngine {
     }
   }
 
-  public setMood(nextMood: MusicMood): void {
+  /** Exposes the shared AudioContext safely for the voiceover AnalyserNode */
+  public getAudioContext(): AudioContext | null {
+    return this.ensureContext();
+  }
+
+  public setMood(nextMood: MusicMood, fadeDurationSec?: number): void {
     this.mood = nextMood;
     const ctx = this.ctx;
     if (!ctx || !this.musicBus || !this.padFilter || !this.musicStarted) return;
     const now = ctx.currentTime;
+    const musicGain = this.musicBus.gain;
+    const revGain = this.musicReverbSend?.gain;
+
+    const rampBoth = (targetBus: number, targetRev: number, dur: number, filterHz: number) => {
+      musicGain.cancelScheduledValues(now);
+      musicGain.setValueAtTime(musicGain.value, now);
+      musicGain.linearRampToValueAtTime(targetBus, now + dur);
+
+      if (revGain) {
+        revGain.cancelScheduledValues(now);
+        revGain.setValueAtTime(revGain.value, now);
+        revGain.linearRampToValueAtTime(targetRev, now + dur);
+      }
+
+      this.padFilter!.frequency.cancelScheduledValues(now);
+      this.padFilter!.frequency.setTargetAtTime(filterHz, now, Math.max(0.18, dur * 0.35));
+    };
+
     try {
       switch (nextMood) {
         case 'romantic':
-          this.musicBus.gain.setTargetAtTime(0.68, now, 0.45);
-          this.padFilter.frequency.setTargetAtTime(980, now, 0.6);
+          if (fadeDurationSec && fadeDurationSec > 0) {
+            rampBoth(0.68, 1.0, fadeDurationSec, 980);
+          } else {
+            musicGain.cancelScheduledValues(now);
+            musicGain.setTargetAtTime(0.68, now, 0.45);
+            if (revGain) {
+              revGain.cancelScheduledValues(now);
+              revGain.setTargetAtTime(1.0, now, 0.45);
+            }
+            this.padFilter.frequency.setTargetAtTime(980, now, 0.6);
+          }
           break;
         case 'fireworks':
-          this.musicBus.gain.setTargetAtTime(0.76, now, 0.4);
+          musicGain.cancelScheduledValues(now);
+          musicGain.setTargetAtTime(0.76, now, 0.4);
+          if (revGain) {
+            revGain.cancelScheduledValues(now);
+            revGain.setTargetAtTime(1.0, now, 0.4);
+          }
           this.padFilter.frequency.setTargetAtTime(1450, now, 0.5);
           break;
         case 'letter':
-          this.musicBus.gain.setTargetAtTime(0.62, now, 0.65);
+          musicGain.cancelScheduledValues(now);
+          musicGain.setTargetAtTime(0.62, now, 0.65);
+          if (revGain) {
+            revGain.cancelScheduledValues(now);
+            revGain.setTargetAtTime(0.95, now, 0.65);
+          }
           this.padFilter.frequency.setTargetAtTime(860, now, 0.7);
           break;
         case 'comic':
-          this.musicBus.gain.setTargetAtTime(0.42, now, 0.14);
+          musicGain.cancelScheduledValues(now);
+          musicGain.setTargetAtTime(0.42, now, 0.14);
+          if (revGain) {
+            revGain.cancelScheduledValues(now);
+            revGain.setTargetAtTime(0.62, now, 0.14);
+          }
           this.padFilter.frequency.setTargetAtTime(720, now, 0.2);
           break;
         case 'blackout':
-          this.musicBus.gain.setTargetAtTime(0.32, now, 0.32);
+          musicGain.cancelScheduledValues(now);
+          musicGain.setTargetAtTime(0.32, now, 0.32);
+          if (revGain) {
+            revGain.cancelScheduledValues(now);
+            revGain.setTargetAtTime(0.45, now, 0.32);
+          }
           this.padFilter.frequency.setTargetAtTime(420, now, 0.32);
           break;
+        case 'silent':
+          // Smoothly mute BOTH dry music and music reverb tail to absolute 0% (~1.0s)
+          rampBoth(0, 0, fadeDurationSec ?? 1.0, 220);
+          break;
+        case 'voiceover':
+          // Ultra-soft movie-dialogue ducking (~10% of normal romantic level)
+          rampBoth(0.068, 0.085, fadeDurationSec ?? 0.85, 680);
+          break;
         case 'hologram':
-          this.musicBus.gain.setTargetAtTime(0.84, now, 0.9);
+          musicGain.cancelScheduledValues(now);
+          musicGain.setTargetAtTime(0.84, now, 0.9);
+          if (revGain) {
+            revGain.cancelScheduledValues(now);
+            revGain.setTargetAtTime(1.0, now, 0.9);
+          }
           this.padFilter.frequency.setTargetAtTime(1750, now, 1.4);
           break;
       }
@@ -256,7 +342,7 @@ class RomanticAudioEngine {
   private scheduleBar(ctx: AudioContext, idx: number, t0: number, beatSec: number): void {
     const chord = PROGRESSION[idx];
     const barDur = beatSec * 4;
-    if (!this.musicBus || !this.padFilter || !this.reverbSend) return;
+    if (!this.musicBus || !this.padFilter || !this.musicReverbSend) return;
 
     // 1. Silky warm detuned string pad
     chord.pad.forEach((midi, i) => {
@@ -277,7 +363,7 @@ class RomanticAudioEngine {
 
         osc.connect(g);
         g.connect(this.padFilter!);
-        g.connect(this.reverbSend!);
+        g.connect(this.musicReverbSend!);
         osc.start(t0);
         osc.stop(t0 + barDur + 1.5);
       });
@@ -323,7 +409,7 @@ class RomanticAudioEngine {
   }
 
   private playFeltPianoNote(ctx: AudioContext, freq: number, time: number, dur: number, vol: number): void {
-    if (!this.musicBus || !this.reverbSend) return;
+    if (!this.musicBus || !this.musicReverbSend) return;
     const osc1 = ctx.createOscillator();
     osc1.type = 'sine';
     osc1.frequency.setValueAtTime(freq, time);
@@ -352,7 +438,7 @@ class RomanticAudioEngine {
     g1.connect(lp);
     g2.connect(lp);
     lp.connect(this.musicBus);
-    lp.connect(this.reverbSend);
+    lp.connect(this.musicReverbSend);
 
     osc1.start(time);
     osc2.start(time);
@@ -361,7 +447,7 @@ class RomanticAudioEngine {
   }
 
   private playMusicBoxNote(ctx: AudioContext, freq: number, time: number, dur: number, vol: number): void {
-    if (!this.musicBus || !this.reverbSend) return;
+    if (!this.musicBus || !this.musicReverbSend) return;
     const ratios = [1, 2.002, 3.01];
     const weights = [1, 0.28, 0.1];
 
@@ -378,7 +464,7 @@ class RomanticAudioEngine {
 
       osc.connect(g);
       g.connect(this.musicBus!);
-      g.connect(this.reverbSend!);
+      g.connect(this.musicReverbSend!);
       osc.start(time);
       osc.stop(time + d + 0.06);
     });
@@ -738,6 +824,55 @@ class RomanticAudioEngine {
         g.connect(this.reverbSend!);
         osc.start(t);
         osc.stop(t + 1.2);
+      });
+    } catch {
+      // Ignore
+    }
+  }
+
+  public playBookClose(): void {
+    try {
+      const ctx = this.ensureContext();
+      if (!ctx || !this.sfxBus || !this.reverbSend) return;
+      const now = ctx.currentTime;
+
+      // Soft descending parchment settle swoosh
+      if (this.noiseBuffer) {
+        const src = ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1900, now);
+        bp.frequency.exponentialRampToValueAtTime(520, now + 0.65);
+        bp.Q.value = 1.3;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.09, now + 0.14);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 0.7);
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(this.sfxBus);
+        g.connect(this.reverbSend);
+        src.start(now);
+        src.stop(now + 0.75);
+      }
+
+      // Warm closing descending music-box sigh
+      const chimes = [1318.51, 1046.5, 880, 698.46];
+      chimes.forEach((hz, i) => {
+        const t = now + 0.08 + i * 0.11;
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(hz, t);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.055, t + 0.018);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
+        osc.connect(g);
+        g.connect(this.sfxBus!);
+        g.connect(this.reverbSend!);
+        osc.start(t);
+        osc.stop(t + 1.1);
       });
     } catch {
       // Ignore

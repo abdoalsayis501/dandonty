@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if (uri != null && VIRTUAL_HOST.equalsIgnoreCase(uri.getHost())) {
-                    return serveAsset(uri.getPath());
+                    return serveAsset(uri.getPath(), request.getRequestHeaders());
                 }
                 // Block any unexpected external requests cleanly so app stays 100% offline-private
                 return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", null, null);
@@ -172,7 +172,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private WebResourceResponse serveAsset(String rawPath) {
+    private WebResourceResponse serveAsset(String rawPath, Map<String, String> requestHeaders) {
         String path = (rawPath == null || rawPath.isEmpty() || "/".equals(rawPath))
                 ? "index.html"
                 : rawPath.replaceFirst("^/+", "");
@@ -182,17 +182,75 @@ public class MainActivity extends Activity {
             return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", null, null);
         }
 
+        String mime = guessMime(path);
+        String encoding = isTextMime(mime) ? "utf-8" : null;
+        String rangeHeader = null;
+        if (requestHeaders != null) {
+            for (Map.Entry<String, String> e : requestHeaders.entrySet()) {
+                if ("range".equalsIgnoreCase(e.getKey())) {
+                    rangeHeader = e.getValue();
+                    break;
+                }
+            }
+        }
+
+        Map<String, String> headers = new HashMap<>();
+        headers.put("Access-Control-Allow-Origin", "https://" + VIRTUAL_HOST);
+        headers.put("Cache-Control", "no-store");
+        headers.put("X-Content-Type-Options", "nosniff");
+
+        // Serve media (.mp4, .m4a, .mp3) with HTTP Range / 206 Partial Content support
+        if (isMediaMime(mime)) {
+            headers.put("Accept-Ranges", "bytes");
+            try {
+                InputStream full = getAssets().open("www/" + path);
+                java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = full.read(buf)) != -1) {
+                    baos.write(buf, 0, n);
+                }
+                full.close();
+                byte[] data = baos.toByteArray();
+                long total = data.length;
+
+                if (rangeHeader != null && rangeHeader.toLowerCase(Locale.ROOT).startsWith("bytes=")) {
+                    String spec = rangeHeader.substring(6).trim();
+                    int comma = spec.indexOf(',');
+                    if (comma >= 0) spec = spec.substring(0, comma).trim();
+                    int dash = spec.indexOf('-');
+                    if (dash >= 0) {
+                        String startStr = spec.substring(0, dash).trim();
+                        String endStr = spec.substring(dash + 1).trim();
+                        long start = startStr.isEmpty() ? 0 : Long.parseLong(startStr);
+                        long end = endStr.isEmpty() ? total - 1 : Math.min(Long.parseLong(endStr), total - 1);
+                        if (start >= 0 && start <= end && start < total) {
+                            int len = (int) (end - start + 1);
+                            headers.put("Content-Range", "bytes " + start + "-" + end + "/" + total);
+                            headers.put("Content-Length", String.valueOf(len));
+                            InputStream slice = new java.io.ByteArrayInputStream(data, (int) start, len);
+                            return new WebResourceResponse(mime, null, 206, "Partial Content", headers, slice);
+                        }
+                    }
+                }
+
+                headers.put("Content-Length", String.valueOf(total));
+                return new WebResourceResponse(mime, null, 200, "OK", headers, new java.io.ByteArrayInputStream(data));
+            } catch (Exception e) {
+                return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, null);
+            }
+        }
+
         try {
             InputStream stream = getAssets().open("www/" + path);
-            String mime = guessMime(path);
-            Map<String, String> headers = new HashMap<>();
-            headers.put("Access-Control-Allow-Origin", "https://" + VIRTUAL_HOST);
-            headers.put("Cache-Control", "no-store");
-            headers.put("X-Content-Type-Options", "nosniff");
-            return new WebResourceResponse(mime, isTextMime(mime) ? "utf-8" : null, 200, "OK", headers, stream);
+            return new WebResourceResponse(mime, encoding, 200, "OK", headers, stream);
         } catch (IOException e) {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, null);
         }
+    }
+
+    private static boolean isMediaMime(String mime) {
+        return mime.startsWith("video/") || mime.startsWith("audio/");
     }
 
     private static String guessMime(String path) {
@@ -201,12 +259,17 @@ public class MainActivity extends Activity {
         if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript";
         if (lower.endsWith(".css")) return "text/css";
         if (lower.endsWith(".json")) return "application/json";
+        if (lower.endsWith(".webmanifest")) return "application/manifest+json";
         if (lower.endsWith(".woff2")) return "font/woff2";
         if (lower.endsWith(".woff")) return "font/woff";
         if (lower.endsWith(".ttf")) return "font/ttf";
         if (lower.endsWith(".svg")) return "image/svg+xml";
         if (lower.endsWith(".png")) return "image/png";
         if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+        if (lower.endsWith(".mp4")) return "video/mp4";
+        if (lower.endsWith(".webm")) return "video/webm";
+        if (lower.endsWith(".m4a")) return "audio/mp4";
+        if (lower.endsWith(".mp3")) return "audio/mpeg";
         if (lower.endsWith(".bin")) return "application/octet-stream";
         return "application/octet-stream";
     }
@@ -215,6 +278,7 @@ public class MainActivity extends Activity {
         return mime.startsWith("text/")
                 || mime.equals("application/javascript")
                 || mime.equals("application/json")
+                || mime.equals("application/manifest+json")
                 || mime.equals("image/svg+xml");
     }
 

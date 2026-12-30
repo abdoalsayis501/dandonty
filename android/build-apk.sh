@@ -30,6 +30,7 @@ echo "[4/7] Linking resources & assets into base APK..."
   -I "$PLATFORM_JAR" \
   --manifest "$ANDROID_DIR/AndroidManifest.xml" \
   -A "$ANDROID_DIR/assets" \
+  -0 mp4 -0 m4a -0 mp3 -0 webm \
   --java "$BUILD_DIR/gen" \
   -o "$BUILD_DIR/base.apk" \
   "$BUILD_DIR/res_compiled/res.zip" \
