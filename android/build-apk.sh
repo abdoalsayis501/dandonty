@@ -37,10 +37,11 @@ echo "[4/7] Linking resources & assets into base APK..."
   --auto-add-overlay
 
 echo "[5/7] Compiling Java sources..."
+mapfile -t GEN_JAVA < <(find "$BUILD_DIR/gen" -name '*.java' | sort)
 javac -encoding UTF-8 --release 11 \
   -cp "$PLATFORM_JAR" \
   -d "$BUILD_DIR/obj" \
-  "$BUILD_DIR/gen/com/dandonty/surprise/R.java" \
+  "${GEN_JAVA[@]}" \
   "$ANDROID_DIR/src/com/dandonty/surprise/MainActivity.java"
 
 echo "[6/7] Converting bytecode to DEX with d8..."
@@ -52,6 +53,7 @@ cp "$BUILD_DIR/base.apk" "$BUILD_DIR/unsigned.apk"
 
 echo "[7/7] Aligning & signing release APK..."
 "$BUILD_TOOLS/zipalign" -f -p 4 "$BUILD_DIR/unsigned.apk" "$BUILD_DIR/aligned.apk"
+"$BUILD_TOOLS/zipalign" -c -v 4 "$BUILD_DIR/aligned.apk" | grep -E "resources\.arsc|special-memory\.mp4|voice-note\.m4a|Verification"
 
 mkdir -p "$KEYSTORE_DIR"
 chmod 700 "$KEYSTORE_DIR"
@@ -74,11 +76,18 @@ PASS="$(cat "$KEY_PASS_FILE")"
   --ks-key-alias "$KEY_ALIAS" \
   --ks-pass "pass:$PASS" \
   --key-pass "pass:$PASS" \
+  --min-sdk-version 21 \
   --v1-signing-enabled true \
   --v2-signing-enabled true \
   --v3-signing-enabled true \
   --out "$OUT_APK" \
   "$BUILD_DIR/aligned.apk"
 
+echo "[verify] Checking signed APK alignment, signatures (v1+v2+v3), and badging..."
+"$BUILD_TOOLS/zipalign" -c 4 "$OUT_APK"
+"$BUILD_TOOLS/apksigner" verify --min-sdk-version 21 --verbose --print-certs "$OUT_APK"
+"$BUILD_TOOLS/aapt2" dump badging "$OUT_APK" | awk 'NR<=15'
+
 echo "Built signed APK: $OUT_APK"
 ls -lh "$OUT_APK"
+sha256sum "$OUT_APK"
