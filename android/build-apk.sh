@@ -53,7 +53,7 @@ cp "$BUILD_DIR/base.apk" "$BUILD_DIR/unsigned.apk"
 
 echo "[7/7] Aligning & signing release APK..."
 "$BUILD_TOOLS/zipalign" -f -p 4 "$BUILD_DIR/unsigned.apk" "$BUILD_DIR/aligned.apk"
-"$BUILD_TOOLS/zipalign" -c -v 4 "$BUILD_DIR/aligned.apk" | grep -E "resources\.arsc|special-memory\.mp4|voice-note\.m4a|Verification"
+"$BUILD_TOOLS/zipalign" -c -v 4 "$BUILD_DIR/aligned.apk" | grep -E "resources\.arsc|background-music\.m4a|special-memory\.mp4|voice-note\.m4a|Verification"
 
 mkdir -p "$KEYSTORE_DIR"
 chmod 700 "$KEYSTORE_DIR"

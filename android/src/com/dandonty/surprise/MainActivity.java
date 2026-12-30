@@ -199,43 +199,79 @@ public class MainActivity extends Activity {
         headers.put("Cache-Control", "no-store");
         headers.put("X-Content-Type-Options", "nosniff");
 
-        // Serve media (.mp4, .m4a, .mp3) with HTTP Range / 206 Partial Content support
+        // Serve media (.mp4, .m4a, .mp3) with zero-copy HTTP Range / 206 Partial Content support
         if (isMediaMime(mime)) {
             headers.put("Accept-Ranges", "bytes");
             try {
-                InputStream full = getAssets().open("www/" + path);
-                java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
-                byte[] buf = new byte[16384];
-                int n;
-                while ((n = full.read(buf)) != -1) {
-                    baos.write(buf, 0, n);
-                }
-                full.close();
-                byte[] data = baos.toByteArray();
-                long total = data.length;
-
-                if (rangeHeader != null && rangeHeader.toLowerCase(Locale.ROOT).startsWith("bytes=")) {
-                    String spec = rangeHeader.substring(6).trim();
-                    int comma = spec.indexOf(',');
-                    if (comma >= 0) spec = spec.substring(0, comma).trim();
-                    int dash = spec.indexOf('-');
-                    if (dash >= 0) {
-                        String startStr = spec.substring(0, dash).trim();
-                        String endStr = spec.substring(dash + 1).trim();
-                        long start = startStr.isEmpty() ? 0 : Long.parseLong(startStr);
-                        long end = endStr.isEmpty() ? total - 1 : Math.min(Long.parseLong(endStr), total - 1);
-                        if (start >= 0 && start <= end && start < total) {
-                            int len = (int) (end - start + 1);
-                            headers.put("Content-Range", "bytes " + start + "-" + end + "/" + total);
-                            headers.put("Content-Length", String.valueOf(len));
-                            InputStream slice = new java.io.ByteArrayInputStream(data, (int) start, len);
-                            return new WebResourceResponse(mime, null, 206, "Partial Content", headers, slice);
+                byte[] data;
+                long total;
+                // Prefer openFd() for uncompressed assets (zero full-file copy on every Range probe!)
+                try (android.content.res.AssetFileDescriptor afd = getAssets().openFd("www/" + path)) {
+                    total = afd.getLength();
+                    if (rangeHeader != null && rangeHeader.toLowerCase(Locale.ROOT).startsWith("bytes=")) {
+                        String spec = rangeHeader.substring(6).trim();
+                        int comma = spec.indexOf(',');
+                        if (comma >= 0) spec = spec.substring(0, comma).trim();
+                        int dash = spec.indexOf('-');
+                        if (dash >= 0) {
+                            String startStr = spec.substring(0, dash).trim();
+                            String endStr = spec.substring(dash + 1).trim();
+                            long start = startStr.isEmpty() ? 0 : Long.parseLong(startStr);
+                            long end = endStr.isEmpty() ? total - 1 : Math.min(Long.parseLong(endStr), total - 1);
+                            if (start >= 0 && start <= end && start < total) {
+                                int len = (int) (end - start + 1);
+                                java.io.FileInputStream fis = afd.createInputStream();
+                                long skipped = 0;
+                                while (skipped < start) {
+                                    long s = fis.skip(start - skipped);
+                                    if (s <= 0) break;
+                                    skipped += s;
+                                }
+                                data = readExactly(fis, len);
+                                fis.close();
+                                headers.put("Content-Range", "bytes " + start + "-" + end + "/" + total);
+                                headers.put("Content-Length", String.valueOf(data.length));
+                                return new WebResourceResponse(mime, null, 206, "Partial Content", headers, new java.io.ByteArrayInputStream(data));
+                            }
                         }
                     }
+                    java.io.FileInputStream fis = afd.createInputStream();
+                    data = readExactly(fis, (int) total);
+                    fis.close();
+                    headers.put("Content-Length", String.valueOf(data.length));
+                    return new WebResourceResponse(mime, null, 200, "OK", headers, new java.io.ByteArrayInputStream(data));
+                } catch (IOException compressedFallback) {
+                    InputStream full = getAssets().open("www/" + path);
+                    java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = full.read(buf)) != -1) {
+                        baos.write(buf, 0, n);
+                    }
+                    full.close();
+                    data = baos.toByteArray();
+                    total = data.length;
+                    if (rangeHeader != null && rangeHeader.toLowerCase(Locale.ROOT).startsWith("bytes=")) {
+                        String spec = rangeHeader.substring(6).trim();
+                        int comma = spec.indexOf(',');
+                        if (comma >= 0) spec = spec.substring(0, comma).trim();
+                        int dash = spec.indexOf('-');
+                        if (dash >= 0) {
+                            String startStr = spec.substring(0, dash).trim();
+                            String endStr = spec.substring(dash + 1).trim();
+                            long start = startStr.isEmpty() ? 0 : Long.parseLong(startStr);
+                            long end = endStr.isEmpty() ? total - 1 : Math.min(Long.parseLong(endStr), total - 1);
+                            if (start >= 0 && start <= end && start < total) {
+                                int len = (int) (end - start + 1);
+                                headers.put("Content-Range", "bytes " + start + "-" + end + "/" + total);
+                                headers.put("Content-Length", String.valueOf(len));
+                                return new WebResourceResponse(mime, null, 206, "Partial Content", headers, new java.io.ByteArrayInputStream(data, (int) start, len));
+                            }
+                        }
+                    }
+                    headers.put("Content-Length", String.valueOf(total));
+                    return new WebResourceResponse(mime, null, 200, "OK", headers, new java.io.ByteArrayInputStream(data));
                 }
-
-                headers.put("Content-Length", String.valueOf(total));
-                return new WebResourceResponse(mime, null, 200, "OK", headers, new java.io.ByteArrayInputStream(data));
             } catch (Exception e) {
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, null);
             }
@@ -247,6 +283,20 @@ public class MainActivity extends Activity {
         } catch (IOException e) {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, null);
         }
+    }
+
+    private static byte[] readExactly(InputStream in, int length) throws IOException {
+        byte[] out = new byte[length];
+        int offset = 0;
+        while (offset < length) {
+            int r = in.read(out, offset, length - offset);
+            if (r < 0) break;
+            offset += r;
+        }
+        if (offset == length) return out;
+        byte[] trimmed = new byte[offset];
+        System.arraycopy(out, 0, trimmed, 0, offset);
+        return trimmed;
     }
 
     private static boolean isMediaMime(String mime) {
@@ -282,25 +332,52 @@ public class MainActivity extends Activity {
                 || mime.equals("image/svg+xml");
     }
 
+    private void notifyWebLifecycle(String state) {
+        if (webView != null) {
+            try {
+                webView.evaluateJavascript(
+                        "window.__dandontyLifecycle && window.__dandontyLifecycle('" + state + "');",
+                        null
+                );
+            } catch (Exception ignored) {
+                // Ignore safely
+            }
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         if (webView != null) {
             webView.onResume();
             webView.resumeTimers();
+            notifyWebLifecycle("resume");
         }
     }
 
     @Override
     protected void onPause() {
-        super.onPause();
+        notifyWebLifecycle("pause");
         if (webView != null) {
             webView.onPause();
+            webView.pauseTimers();
         }
+        super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        notifyWebLifecycle("pause");
+        if (webView != null) {
+            webView.onPause();
+            webView.pauseTimers();
+        }
+        super.onStop();
     }
 
     @Override
     protected void onDestroy() {
+        notifyWebLifecycle("destroy");
         if (webView != null) {
             webView.stopLoading();
             webView.loadUrl("about:blank");

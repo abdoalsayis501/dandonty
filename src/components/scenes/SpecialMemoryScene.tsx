@@ -290,6 +290,8 @@ export function SpecialMemoryScene({
   }, [phase, backdropRef]);
 
   // Step 3: Upright rotated couple video with original boosted audio (music is at 0%)
+  // Transition ONLY on genuine `ended` event after playback actually starts,
+  // with a pause-aware dynamic safety timer tied to real video.duration starting AFTER `playing`.
   useEffect(() => {
     if (phase !== 'video') return;
     videoDoneRef.current = false;
@@ -298,58 +300,143 @@ export function SpecialMemoryScene({
     const raf = window.requestAnimationFrame(() => setPhaseVisible(true));
     const video = videoRef.current;
 
+    let safetyTimer: number | null = null;
+    let remainingMs = 0;
+    let timerStartedAt = 0;
+    let hasPlayed = false;
+    let pausedByApp = false;
+    let retryTimer: number | null = null;
+
+    const clearSafety = () => {
+      if (safetyTimer !== null) {
+        window.clearTimeout(safetyTimer);
+        safetyTimer = null;
+      }
+    };
+
     const finishVideo = () => {
       if (videoDoneRef.current || unmountedRef.current) return;
       videoDoneRef.current = true;
+      clearSafety();
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
+        retryTimer = null;
+      }
       setPhaseVisible(false);
       window.setTimeout(() => {
         if (!unmountedRef.current) setPhase('voice');
       }, 760);
     };
 
-    let safetyTimer = window.setTimeout(finishVideo, 11000);
+    const startDynamicSafety = (ms: number) => {
+      clearSafety();
+      remainingMs = ms;
+      timerStartedAt = performance.now();
+      safetyTimer = window.setTimeout(finishVideo, ms);
+    };
+
+    const unregisterLifecycle = romanticAudio.registerMediaLifecycle((state) => {
+      if (!video || videoDoneRef.current) return;
+      if (state === 'pause') {
+        if (!video.paused) {
+          pausedByApp = true;
+          try {
+            video.pause();
+          } catch {
+            // Ignore
+          }
+        }
+        if (safetyTimer !== null) {
+          remainingMs = Math.max(800, remainingMs - (performance.now() - timerStartedAt));
+          clearSafety();
+        }
+      } else if (state === 'resume' && pausedByApp && !document.hidden) {
+        pausedByApp = false;
+        const p = video.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+        if (hasPlayed && remainingMs > 0) {
+          startDynamicSafety(remainingMs);
+        }
+      }
+    });
 
     if (video) {
-      video.currentTime = 0;
+      if (video.readyState >= 1 && video.currentTime > 0.05) {
+        try {
+          video.currentTime = 0;
+        } catch {
+          // Ignore
+        }
+      }
       video.muted = false;
       video.volume = 1.0;
 
       const onEnded = () => {
-        window.clearTimeout(safetyTimer);
-        window.setTimeout(finishVideo, 180);
+        if (!hasPlayed && video.currentTime < 0.2) return;
+        clearSafety();
+        window.setTimeout(finishVideo, 240);
       };
-      const onError = () => {
-        window.clearTimeout(safetyTimer);
-        window.setTimeout(finishVideo, 600);
-      };
+
       const onPlaying = () => {
-        window.clearTimeout(safetyTimer);
-        const durMs =
-          Number.isFinite(video.duration) && video.duration > 0
-            ? Math.ceil(video.duration * 1000) + 1800
-            : 9000;
-        safetyTimer = window.setTimeout(finishVideo, durMs);
+        hasPlayed = true;
+        const durSec =
+          Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+        // Dynamic safety timer starts strictly AFTER `playing` fires
+        startDynamicSafety(Math.max(durSec, 4.6) * 1000 + 3000);
+      };
+
+      const onError = () => {
+        // Only fall through on a genuine fatal media error
+        clearSafety();
+        window.setTimeout(finishVideo, 1200);
+      };
+
+      const tryPlay = () => {
+        if (videoDoneRef.current || unmountedRef.current || document.hidden) return;
+        const playPromise = video.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch((err) => {
+            // Do NOT install a short cutoff timer on transient AbortError!
+            if (err && err.name === 'AbortError') return;
+            if (!hasPlayed && !videoDoneRef.current && !unmountedRef.current) {
+              retryTimer = window.setTimeout(() => {
+                if (!hasPlayed && !videoDoneRef.current && !document.hidden) {
+                  const p2 = video.play();
+                  if (p2 && typeof p2.catch === 'function') {
+                    p2.catch(() => {
+                      // Truly blocked autoplay after retry -> advance gracefully
+                      startDynamicSafety(5500);
+                    });
+                  }
+                }
+              }, 350);
+            }
+          });
+        }
+      };
+
+      const onCanPlay = () => {
+        if (!hasPlayed && video.paused && !pausedByApp) {
+          tryPlay();
+        }
       };
 
       video.addEventListener('ended', onEnded);
-      video.addEventListener('error', onError);
       video.addEventListener('playing', onPlaying);
+      video.addEventListener('error', onError);
+      video.addEventListener('canplay', onCanPlay);
 
-      const playPromise = video.play();
-      if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
-          // If autoplay with sound is somehow denied in a strict desktop browser, wait cleanly then advance
-          window.clearTimeout(safetyTimer);
-          safetyTimer = window.setTimeout(finishVideo, 5000);
-        });
-      }
+      tryPlay();
 
       return () => {
         window.cancelAnimationFrame(raf);
-        window.clearTimeout(safetyTimer);
+        clearSafety();
+        if (retryTimer !== null) window.clearTimeout(retryTimer);
+        unregisterLifecycle();
         video.removeEventListener('ended', onEnded);
-        video.removeEventListener('error', onError);
         video.removeEventListener('playing', onPlaying);
+        video.removeEventListener('error', onError);
+        video.removeEventListener('canplay', onCanPlay);
         try {
           video.pause();
         } catch {
@@ -360,7 +447,8 @@ export function SpecialMemoryScene({
 
     return () => {
       window.cancelAnimationFrame(raf);
-      window.clearTimeout(safetyTimer);
+      clearSafety();
+      unregisterLifecycle();
     };
   }, [phase]);
 
@@ -374,9 +462,23 @@ export function SpecialMemoryScene({
     const raf = window.requestAnimationFrame(() => setPhaseVisible(true));
     const audio = audioRef.current;
 
+    let safetyTimer: number | null = null;
+    let remainingMs = 0;
+    let timerStartedAt = 0;
+    let hasPlayed = false;
+    let pausedByApp = false;
+
+    const clearSafety = () => {
+      if (safetyTimer !== null) {
+        window.clearTimeout(safetyTimer);
+        safetyTimer = null;
+      }
+    };
+
     const finishVoice = () => {
       if (voiceDoneRef.current || unmountedRef.current) return;
       voiceDoneRef.current = true;
+      clearSafety();
       setPhaseVisible(false);
       // Smoothly return music back to normal romantic level over ~1.5s!
       romanticAudio.setMood('romantic', 1.5);
@@ -385,7 +487,37 @@ export function SpecialMemoryScene({
       }, 760);
     };
 
-    let safetyTimer = window.setTimeout(finishVoice, 9000);
+    const startDynamicSafety = (ms: number) => {
+      clearSafety();
+      remainingMs = ms;
+      timerStartedAt = performance.now();
+      safetyTimer = window.setTimeout(finishVoice, ms);
+    };
+
+    const unregisterLifecycle = romanticAudio.registerMediaLifecycle((state) => {
+      if (!audio || voiceDoneRef.current) return;
+      if (state === 'pause') {
+        if (!audio.paused) {
+          pausedByApp = true;
+          try {
+            audio.pause();
+          } catch {
+            // Ignore
+          }
+        }
+        if (safetyTimer !== null) {
+          remainingMs = Math.max(800, remainingMs - (performance.now() - timerStartedAt));
+          clearSafety();
+        }
+      } else if (state === 'resume' && pausedByApp && !document.hidden) {
+        pausedByApp = false;
+        const p = audio.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+        if (hasPlayed && remainingMs > 0) {
+          startDynamicSafety(remainingMs);
+        }
+      }
+    });
 
     if (audio) {
       // Connect audio element to Web Audio AnalyserNode once (safe fallback if blocked)
@@ -393,7 +525,7 @@ export function SpecialMemoryScene({
         try {
           const ctx = romanticAudio.getAudioContext();
           if (ctx) {
-            if (ctx.state === 'suspended') {
+            if (ctx.state === 'suspended' && !document.hidden) {
               void ctx.resume().catch(() => {});
             }
             const srcNode = ctx.createMediaElementSource(audio);
@@ -411,25 +543,29 @@ export function SpecialMemoryScene({
         }
       }
 
-      audio.currentTime = 0;
+      if (audio.readyState >= 1 && audio.currentTime > 0.05) {
+        try {
+          audio.currentTime = 0;
+        } catch {
+          // Ignore
+        }
+      }
       audio.muted = false;
       audio.volume = 1.0;
 
       const onEnded = () => {
-        window.clearTimeout(safetyTimer);
+        clearSafety();
         window.setTimeout(finishVoice, 240);
       };
       const onError = () => {
-        window.clearTimeout(safetyTimer);
+        clearSafety();
         window.setTimeout(finishVoice, 3200);
       };
       const onPlaying = () => {
-        window.clearTimeout(safetyTimer);
-        const durMs =
-          Number.isFinite(audio.duration) && audio.duration > 0
-            ? Math.ceil(audio.duration * 1000) + 1500
-            : 6500;
-        safetyTimer = window.setTimeout(finishVoice, durMs);
+        hasPlayed = true;
+        const durSec =
+          Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+        startDynamicSafety(Math.max(durSec, 3.6) * 1000 + 2500);
       };
 
       audio.addEventListener('ended', onEnded);
@@ -438,15 +574,16 @@ export function SpecialMemoryScene({
 
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === 'function') {
-        playPromise.catch(() => {
-          window.clearTimeout(safetyTimer);
-          safetyTimer = window.setTimeout(finishVoice, 4200);
+        playPromise.catch((err) => {
+          if (err && err.name === 'AbortError') return;
+          startDynamicSafety(4500);
         });
       }
 
       return () => {
         window.cancelAnimationFrame(raf);
-        window.clearTimeout(safetyTimer);
+        clearSafety();
+        unregisterLifecycle();
         audio.removeEventListener('ended', onEnded);
         audio.removeEventListener('error', onError);
         audio.removeEventListener('playing', onPlaying);
@@ -460,7 +597,8 @@ export function SpecialMemoryScene({
 
     return () => {
       window.cancelAnimationFrame(raf);
-      window.clearTimeout(safetyTimer);
+      clearSafety();
+      unregisterLifecycle();
     };
   }, [phase]);
 
