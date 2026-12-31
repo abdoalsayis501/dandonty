@@ -4,6 +4,7 @@ import { romanticAudio } from '../../audio/romanticAudio';
 import type { AmbientBackdropHandle } from '../AmbientBackdrop';
 
 interface SpecialMemorySceneProps {
+  videoBlobUrl?: string | null;
   backdropRef: React.RefObject<AmbientBackdropHandle | null>;
   onBlackout: (active: boolean) => void;
   onComplete: () => void;
@@ -203,37 +204,64 @@ function VoiceWaveformCanvas({
 }
 
 export function SpecialMemoryScene({
+  videoBlobUrl,
   backdropRef,
   onBlackout,
   onComplete,
 }: SpecialMemorySceneProps) {
   const [phase, setPhase] = useState<SpecialPhase>('intro');
   const [phaseVisible, setPhaseVisible] = useState(false);
+  const [localBlobUrl, setLocalBlobUrl] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const mediaSourceCreatedRef = useRef(false);
+  const localBlobUrlRef = useRef<string | null>(null);
   const videoDoneRef = useRef(false);
   const voiceDoneRef = useRef(false);
   const unmountedRef = useRef(false);
+
+  const resolvedVideoSrc = videoBlobUrl ?? localBlobUrl ?? CONTENT.specialMemory.videoSrc;
 
   useEffect(() => {
     unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
+      if (localBlobUrlRef.current) {
+        URL.revokeObjectURL(localBlobUrlRef.current);
+        localBlobUrlRef.current = null;
+      }
     };
   }, []);
 
-  // Ensure both media files start preloading immediately when this scene mounts
+  // Ensure the full video is loaded into RAM as a Blob URL (fallback if App preload hasn't finished yet)
+  // AND preload the voice note cleanly without competing with playback.
   useEffect(() => {
-    if (videoRef.current) {
-      try {
-        videoRef.current.load();
-      } catch {
-        // Ignore
-      }
+    if (!videoBlobUrl && !localBlobUrlRef.current) {
+      let cancelled = false;
+      void fetch(CONTENT.specialMemory.videoSrc, { cache: 'default' })
+        .then((res) => {
+          if (!res.ok) throw new Error(`Video fetch failed: ${res.status}`);
+          return res.arrayBuffer();
+        })
+        .then((buf) => {
+          if (cancelled || unmountedRef.current) return;
+          const blob = new Blob([buf], { type: 'video/mp4' });
+          const url = URL.createObjectURL(blob);
+          localBlobUrlRef.current = url;
+          setLocalBlobUrl(url);
+        })
+        .catch(() => {
+          // Graceful fallback keeps direct URL
+        });
+      return () => {
+        cancelled = true;
+      };
     }
+  }, [videoBlobUrl]);
+
+  useEffect(() => {
     if (audioRef.current) {
       try {
         audioRef.current.load();
@@ -243,7 +271,7 @@ export function SpecialMemoryScene({
     }
   }, []);
 
-  // Step 1: «وأجمل ذكرى في السنة كلها» -> Step 2: «هي» -> fade music to 0% -> Step 3: Video
+  // Step 1: «وأجمل ذكرى في السنة كلها» -> Step 2: «هي» -> fade music to 0% & pause() -> Step 3: Video
   useEffect(() => {
     if (phase !== 'intro') return;
     const timers: number[] = [];
@@ -267,7 +295,7 @@ export function SpecialMemoryScene({
     };
   }, [phase, backdropRef]);
 
-  // Step 2: «هي» alone in center with gentle suspense + fade music to complete silence (0%) over ~1.0s
+  // Step 2: «هي» alone in center -> fade music to 0% over ~0.6s and ACTUALLY pause() bgAudio before video!
   useEffect(() => {
     if (phase !== 'suspense') return;
     const timers: number[] = [];
@@ -276,10 +304,11 @@ export function SpecialMemoryScene({
     romanticAudio.playHeartbeat();
     backdropRef.current?.burstStars(14, 0.5, 0.5);
 
-    // Begin fading background music smoothly to 0% ~1.0s before the video starts
+    // Smoothly fade background music to 0% in ~0.6s, then call bgAudio.pause() so
+    // Android Audio Focus & MediaCodec are 100% dedicated to the video!
     timers.push(
       window.setTimeout(() => {
-        romanticAudio.setMood('silent', 1.0);
+        romanticAudio.pauseMusicForVideo(0.6);
       }, 1150),
     );
 
@@ -296,13 +325,12 @@ export function SpecialMemoryScene({
     };
   }, [phase, backdropRef]);
 
-  // Step 3: Upright rotated couple video with original boosted audio (music is at 0%)
-  // Transition ONLY on genuine `ended` event after playback actually starts,
-  // with a pause-aware dynamic safety timer tied to real video.duration starting AFTER `playing`.
+  // Step 3: Upright rotated couple video played completely from in-memory Blob URL (bgAudio is PAUSED!)
+  // Strictly advances on genuine `ended` event (plus waiting/stalled auto-recovery and generous pause-aware safety net).
   useEffect(() => {
     if (phase !== 'video') return;
     videoDoneRef.current = false;
-    romanticAudio.setMood('silent', 0.25);
+    romanticAudio.pauseMusicForVideo(0.15);
 
     const raf = window.requestAnimationFrame(() => setPhaseVisible(true));
     const video = videoRef.current;
@@ -313,6 +341,8 @@ export function SpecialMemoryScene({
     let hasPlayed = false;
     let pausedByApp = false;
     let retryTimer: number | null = null;
+    let stalledRetryTimer: number | null = null;
+    let nearEndTimer: number | null = null;
 
     const clearSafety = () => {
       if (safetyTimer !== null) {
@@ -321,17 +351,34 @@ export function SpecialMemoryScene({
       }
     };
 
-    const finishVideo = () => {
-      if (videoDoneRef.current || unmountedRef.current) return;
-      videoDoneRef.current = true;
-      clearSafety();
+    const clearStallTimers = () => {
       if (retryTimer !== null) {
         window.clearTimeout(retryTimer);
         retryTimer = null;
       }
+      if (stalledRetryTimer !== null) {
+        window.clearTimeout(stalledRetryTimer);
+        stalledRetryTimer = null;
+      }
+      if (nearEndTimer !== null) {
+        window.clearTimeout(nearEndTimer);
+        nearEndTimer = null;
+      }
+    };
+
+    const finishVideo = () => {
+      if (videoDoneRef.current || unmountedRef.current) return;
+      videoDoneRef.current = true;
+      clearSafety();
+      clearStallTimers();
       setPhaseVisible(false);
-      // Fade video out quietly (~0.75s), then brief calm silence before «ياروحي انتي يا دندن🥹»
+      // Fade video out quietly (~0.75s), free local ObjectURL, then enter «ياروحي انتي يا دندن🥹»
       window.setTimeout(() => {
+        if (localBlobUrlRef.current) {
+          URL.revokeObjectURL(localBlobUrlRef.current);
+          localBlobUrlRef.current = null;
+          setLocalBlobUrl(null);
+        }
         if (!unmountedRef.current) setPhase('afterVideo');
       }, 760);
     };
@@ -355,7 +402,7 @@ export function SpecialMemoryScene({
           }
         }
         if (safetyTimer !== null) {
-          remainingMs = Math.max(800, remainingMs - (performance.now() - timerStartedAt));
+          remainingMs = Math.max(1200, remainingMs - (performance.now() - timerStartedAt));
           clearSafety();
         }
       } else if (state === 'resume' && pausedByApp && !document.hidden) {
@@ -382,20 +429,64 @@ export function SpecialMemoryScene({
       const onEnded = () => {
         if (!hasPlayed && video.currentTime < 0.2) return;
         clearSafety();
+        clearStallTimers();
         window.setTimeout(finishVideo, 240);
       };
 
       const onPlaying = () => {
         hasPlayed = true;
+        if (stalledRetryTimer !== null) {
+          window.clearTimeout(stalledRetryTimer);
+          stalledRetryTimer = null;
+        }
         const durSec =
           Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
-        // Dynamic safety timer starts strictly AFTER `playing` fires
-        startDynamicSafety(Math.max(durSec, 4.6) * 1000 + 3000);
+        // Generous safety net tied to actual duration, strictly started AFTER `playing`
+        startDynamicSafety(Math.max(durSec, 4.6) * 1000 + 6000);
+      };
+
+      const onTimeUpdate = () => {
+        if (!hasPlayed || videoDoneRef.current || unmountedRef.current) return;
+        if (
+          Number.isFinite(video.duration) &&
+          video.duration > 0.5 &&
+          video.currentTime >= video.duration - 0.15
+        ) {
+          // Give genuine `ended` event first chance; only finish if still sitting at the very last frame
+          if (nearEndTimer === null) {
+            nearEndTimer = window.setTimeout(() => {
+              nearEndTimer = null;
+              if (!videoDoneRef.current && !unmountedRef.current && hasPlayed && !pausedByApp) {
+                finishVideo();
+              }
+            }, 650);
+          }
+        }
+      };
+
+      const recoverFromStall = () => {
+        if (videoDoneRef.current || unmountedRef.current || document.hidden || pausedByApp) {
+          return;
+        }
+        if (stalledRetryTimer !== null) return;
+        stalledRetryTimer = window.setTimeout(() => {
+          stalledRetryTimer = null;
+          if (videoDoneRef.current || unmountedRef.current || document.hidden || pausedByApp) {
+            return;
+          }
+          try {
+            const p = video.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          } catch {
+            // Ignore
+          }
+        }, 280);
       };
 
       const onError = () => {
         // Only fall through on a genuine fatal media error
         clearSafety();
+        clearStallTimers();
         window.setTimeout(finishVideo, 1200);
       };
 
@@ -404,7 +495,6 @@ export function SpecialMemoryScene({
         const playPromise = video.play();
         if (playPromise && typeof playPromise.catch === 'function') {
           playPromise.catch((err) => {
-            // Do NOT install a short cutoff timer on transient AbortError!
             if (err && err.name === 'AbortError') return;
             if (!hasPlayed && !videoDoneRef.current && !unmountedRef.current) {
               retryTimer = window.setTimeout(() => {
@@ -413,7 +503,7 @@ export function SpecialMemoryScene({
                   if (p2 && typeof p2.catch === 'function') {
                     p2.catch(() => {
                       // Truly blocked autoplay after retry -> advance gracefully
-                      startDynamicSafety(5500);
+                      startDynamicSafety(6500);
                     });
                   }
                 }
@@ -431,6 +521,9 @@ export function SpecialMemoryScene({
 
       video.addEventListener('ended', onEnded);
       video.addEventListener('playing', onPlaying);
+      video.addEventListener('timeupdate', onTimeUpdate);
+      video.addEventListener('waiting', recoverFromStall);
+      video.addEventListener('stalled', recoverFromStall);
       video.addEventListener('error', onError);
       video.addEventListener('canplay', onCanPlay);
 
@@ -439,10 +532,13 @@ export function SpecialMemoryScene({
       return () => {
         window.cancelAnimationFrame(raf);
         clearSafety();
-        if (retryTimer !== null) window.clearTimeout(retryTimer);
+        clearStallTimers();
         unregisterLifecycle();
         video.removeEventListener('ended', onEnded);
         video.removeEventListener('playing', onPlaying);
+        video.removeEventListener('timeupdate', onTimeUpdate);
+        video.removeEventListener('waiting', recoverFromStall);
+        video.removeEventListener('stalled', recoverFromStall);
         video.removeEventListener('error', onError);
         video.removeEventListener('canplay', onCanPlay);
         try {
@@ -456,6 +552,7 @@ export function SpecialMemoryScene({
     return () => {
       window.cancelAnimationFrame(raf);
       clearSafety();
+      clearStallTimers();
       unregisterLifecycle();
     };
   }, [phase]);
@@ -465,8 +562,8 @@ export function SpecialMemoryScene({
     if (phase !== 'voice') return;
     voiceDoneRef.current = false;
 
-    // Raise background music gently to ~10% cinematic movie-dialogue bed!
-    romanticAudio.setMood('voiceover', 0.85);
+    // Resume bgAudio via real play() from where it paused, rising softly to ~10% movie-dialogue bed!
+    romanticAudio.resumeMusicAfterVideo('voiceover', 0.85);
     const raf = window.requestAnimationFrame(() => setPhaseVisible(true));
     const audio = audioRef.current;
 
@@ -692,7 +789,11 @@ export function SpecialMemoryScene({
           <video
             ref={videoRef}
             className="special-video-el"
-            src={CONTENT.specialMemory.videoSrc}
+            src={
+              phase === 'intro' || phase === 'suspense' || phase === 'video'
+                ? resolvedVideoSrc
+                : undefined
+            }
             preload="auto"
             playsInline
             disablePictureInPicture

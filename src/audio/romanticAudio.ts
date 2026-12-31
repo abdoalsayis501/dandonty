@@ -44,6 +44,8 @@ class RomanticAudioEngine {
 
   private musicStarted = false;
   private bgPausedForApp = false;
+  private pausedForVideo = false;
+  private pauseFadeTimer: number | null = null;
   private mood: MusicMood = 'romantic';
   private currentGainTarget = NORMAL_LEVEL;
   private volumeRafId: number | null = null;
@@ -294,10 +296,13 @@ class RomanticAudioEngine {
   public setMood(nextMood: MusicMood, fadeDurationSec?: number): void {
     this.mood = nextMood;
     if (!this.musicStarted) return;
+    if (this.pausedForVideo && nextMood !== 'silent') {
+      return;
+    }
     const target = MOOD_LEVEL[nextMood] ?? NORMAL_LEVEL;
     const defaultDur =
       nextMood === 'silent'
-        ? 1.0
+        ? 0.6
         : nextMood === 'voiceover'
           ? 0.85
           : nextMood === 'comic'
@@ -306,6 +311,71 @@ class RomanticAudioEngine {
               ? 1.4
               : 1.0;
     this.setGainSmooth(target, fadeDurationSec ?? defaultDur);
+  }
+
+  /**
+   * Fades background music smoothly to 0% over ~0.6s and then ACTUALLY calls bgAudio.pause()
+   * so Android's Audio Focus & MediaCodec never contend with the couple video stream!
+   */
+  public pauseMusicForVideo(fadeSec = 0.6): void {
+    this.mood = 'silent';
+    this.pausedForVideo = true;
+    if (this.pauseFadeTimer !== null) {
+      window.clearTimeout(this.pauseFadeTimer);
+      this.pauseFadeTimer = null;
+    }
+    if (!this.musicStarted) return;
+
+    this.setGainSmooth(0, fadeSec);
+    const delayMs = Math.max(120, Math.round(fadeSec * 1000) + 40);
+    this.pauseFadeTimer = window.setTimeout(() => {
+      this.pauseFadeTimer = null;
+      if (!this.pausedForVideo) return;
+      try {
+        if (this.bgAudio && !this.bgAudio.paused) {
+          this.bgAudio.pause();
+        }
+      } catch {
+        // Ignore safely
+      }
+    }, delayMs);
+  }
+
+  /**
+   * Resumes background music via bgAudio.play() right from the exact paused timestamp
+   * (never restarting from 0) and fades softly up to the requested mood (e.g. ~10% voiceover bed).
+   */
+  public resumeMusicAfterVideo(nextMood: MusicMood = 'voiceover', fadeSec = 0.85): void {
+    this.pausedForVideo = false;
+    this.mood = nextMood;
+    if (this.pauseFadeTimer !== null) {
+      window.clearTimeout(this.pauseFadeTimer);
+      this.pauseFadeTimer = null;
+    }
+    if (!this.musicStarted || document.hidden) return;
+
+    try {
+      if (this.ctx && this.ctx.state === 'suspended') {
+        void this.ctx.resume().catch(() => {});
+      }
+      if (this.bgAudio) {
+        if (this.bgSourceConnected && this.musicGain && this.ctx) {
+          const now = this.ctx.currentTime;
+          this.musicGain.gain.cancelScheduledValues(now);
+          this.musicGain.gain.setValueAtTime(0.0001, now);
+        } else {
+          this.bgAudio.volume = 0.001;
+        }
+        if (this.bgAudio.paused) {
+          const p = this.bgAudio.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        }
+      }
+      const target = MOOD_LEVEL[nextMood] ?? NORMAL_LEVEL;
+      this.setGainSmooth(target, fadeSec);
+    } catch {
+      // Ignore safely
+    }
   }
 
   /**
@@ -332,13 +402,17 @@ class RomanticAudioEngine {
 
   /**
    * Resumes background music smoothly from the exact paused position when returning to app.
-   * Never restarts music from 0.
+   * Never restarts music from 0, and stays paused while the couple video is active.
    */
   public resumeFromBackground(): void {
     try {
       if (!this.musicStarted || document.hidden) return;
       if (this.ctx && this.ctx.state === 'suspended') {
         void this.ctx.resume().catch(() => {});
+      }
+      if (this.pausedForVideo) {
+        // Keep background music paused while video is playing
+        return;
       }
       if (this.bgAudio && this.bgPausedForApp) {
         this.bgPausedForApp = false;
@@ -528,10 +602,15 @@ class RomanticAudioEngine {
 
   public dispose(): void {
     try {
+      if (this.pauseFadeTimer !== null) {
+        window.clearTimeout(this.pauseFadeTimer);
+        this.pauseFadeTimer = null;
+      }
       if (this.volumeRafId !== null) {
         window.cancelAnimationFrame(this.volumeRafId);
         this.volumeRafId = null;
       }
+      this.pausedForVideo = false;
       if (this.bgAudio) {
         this.bgAudio.pause();
         this.bgAudio.src = '';

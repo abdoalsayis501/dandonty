@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SceneId } from './config/content';
+import { CONTENT, type SceneId } from './config/content';
 import { decryptBookCover } from './utils/dateCrypto';
 import { AmbientBackdrop, type AmbientBackdropHandle } from './components/AmbientBackdrop';
 import { PasswordScene } from './components/scenes/PasswordScene';
@@ -23,16 +23,41 @@ export default function App() {
   const [photo, setPhoto] = useState<ImageBitmap | HTMLImageElement | null>(null);
   const [cryptoKey, setCryptoKey] = useState<CryptoKey | null>(null);
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [videoBlobUrl, setVideoBlobUrl] = useState<string | null>(null);
 
   const objectUrlRef = useRef<string | null>(null);
   const coverUrlRef = useRef<string | null>(null);
+  const videoBlobUrlRef = useRef<string | null>(null);
+  const videoPreloadStartedRef = useRef(false);
   const backdropRef = useRef<AmbientBackdropHandle | null>(null);
 
   useEffect(() => {
     return () => {
       if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
       if (coverUrlRef.current) URL.revokeObjectURL(coverUrlRef.current);
+      if (videoBlobUrlRef.current) URL.revokeObjectURL(videoBlobUrlRef.current);
     };
+  }, []);
+
+  const preloadVideoAsBlob = useCallback(() => {
+    if (videoPreloadStartedRef.current) return;
+    videoPreloadStartedRef.current = true;
+    void fetch(CONTENT.specialMemory.videoSrc, { cache: 'default' })
+      .then((res) => {
+        if (!res.ok) throw new Error(`Video preload failed: ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((buf) => {
+        const blob = new Blob([buf], { type: 'video/mp4' });
+        const url = URL.createObjectURL(blob);
+        if (videoBlobUrlRef.current) URL.revokeObjectURL(videoBlobUrlRef.current);
+        videoBlobUrlRef.current = url;
+        setVideoBlobUrl(url);
+      })
+      .catch(() => {
+        // SpecialMemoryScene will retry / gracefully fall back if needed
+        videoPreloadStartedRef.current = false;
+      });
   }, []);
 
   const handleUnlocked = useCallback(
@@ -61,11 +86,13 @@ export default function App() {
   const handleLetterComplete = useCallback(() => setScene('comedy'), []);
   const handleComedyComplete = useCallback(() => {
     // Move directly from the pure-black pause into the «أجمل الذكريات» Book scene
+    // and start preloading the entire couple video into RAM as a Blob URL!
     setScene('book');
+    preloadVideoAsBlob();
     window.setTimeout(() => setBlackout(false), 180);
-  }, []);
+  }, [preloadVideoAsBlob]);
   const handleBookComplete = useCallback(() => {
-    // Book retracted beam, smoothly closed, and faded quietly -> begin v3.0.0 Special Memory sequence!
+    // Book retracted beam, smoothly closed, and faded quietly -> begin Special Memory sequence!
     setBlackout(false);
     setScene('special');
     // Free cover image URL once book scene is finished
@@ -76,6 +103,12 @@ export default function App() {
     }
   }, []);
   const handleSpecialComplete = useCallback(() => {
+    // Free video Blob URL now that SpecialMemoryScene has finished completely
+    if (videoBlobUrlRef.current) {
+      URL.revokeObjectURL(videoBlobUrlRef.current);
+      videoBlobUrlRef.current = null;
+      setVideoBlobUrl(null);
+    }
     // Finished «وأجمل صورة في السنة» fade-to-black -> launch Starfield Hologram Finale immediately!
     setBlackout(true);
     setScene('hologram');
@@ -139,6 +172,7 @@ export default function App() {
 
       {scene === 'special' && (
         <SpecialMemoryScene
+          videoBlobUrl={videoBlobUrl}
           backdropRef={backdropRef}
           onBlackout={setBlackout}
           onComplete={handleSpecialComplete}
