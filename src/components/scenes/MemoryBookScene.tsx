@@ -101,8 +101,14 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
   // Photo phase state machine driven inside RAF so Press & Hold freezes with frame accuracy!
   const photoPhaseRef = useRef<PhotoPhase>('enter');
   const photoElapsedRef = useRef(0);
+  const photoEnterDirRef = useRef<'next' | 'prev'>('next'); // next = from left, prev = from right
+  const photoExitDirRef = useRef<'next' | 'prev'>('next'); // next = out right, prev = out left
+  const exitDurationRef = useRef(EXIT_MS);
+  const bounceElapsedRef = useRef(-1); // >= 0 plays gentle left-edge bounce on index 0
   const isHoldingRef = useRef(false);
   const didHoldRef = useRef(false);
+  const didSwipeRef = useRef(false);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const holdTimerRef = useRef<number | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const advancingRef = useRef(false);
@@ -110,7 +116,7 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
-  // Sliding-window cache (keeps [idx-1 .. idx+3] decoded, revokes old URLs immediately to prevent OOM)
+  // Sliding-window cache (keeps [idx-2 .. idx+3] decoded so Swipe Left rewind is instant with zero flicker)
   const fileUrlMapRef = useRef<Map<string, string>>(new Map());
   const inFlightMapRef = useRef<Map<string, Promise<string | null>>>(new Map());
   const unmountedRef = useRef(false);
@@ -145,13 +151,13 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
     [cryptoKey],
   );
 
-  // Maintain strict sliding window: preload current + next 3, revoke finished outside [idx-1 .. idx+3]
+  // Maintain strict sliding window: preload [idx-2 .. idx+3], revoke outside
   const syncSlidingWindow = useCallback(
     (idx: number) => {
       if (!cryptoKey || totalMemories === 0) return;
 
       const keepFiles = new Set<string>();
-      const start = Math.max(0, idx - 1);
+      const start = Math.max(0, idx - 2);
       const end = Math.min(totalMemories - 1, idx + 3);
       for (let i = start; i <= end; i++) {
         keepFiles.add(memories[i].file);
@@ -165,7 +171,7 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
         }
       }
 
-      // Preload active photo first, then next 2-3 upcoming photos
+      // Preload active photo first, then next 3 upcoming photos
       for (let i = idx; i <= end; i++) {
         const entry = memories[i];
         void ensureFileLoaded(entry).then((url) => {
@@ -174,8 +180,9 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
           }
         });
       }
-      if (idx - 1 >= 0) {
-        void ensureFileLoaded(memories[idx - 1]);
+      // Preload previous 2 photos so Swipe Left rewind is immediate with zero flicker
+      for (let i = idx - 1; i >= start; i--) {
+        void ensureFileLoaded(memories[i]);
       }
     },
     [cryptoKey, totalMemories, memories, ensureFileLoaded],
@@ -237,29 +244,45 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
     return () => timers.forEach((id) => window.clearTimeout(id));
   }, [totalMemories]);
 
-  // Dedicated helper to advance to the next photo OR trigger smooth beam retract + book close on last photo
-  const triggerExitAndAdvance = useCallback(() => {
-    if (advancingRef.current || completedRef.current) return;
-    if (bookStageRef.current !== 'photos') return;
+  // Dedicated helper to advance forward (next) OR rewind (prev) with natural direction & speed
+  const triggerExitAndAdvance = useCallback(
+    (dir: 'next' | 'prev' = 'next', fast = false) => {
+      if (advancingRef.current || completedRef.current) return;
+      if (bookStageRef.current !== 'photos') return;
 
-    advancingRef.current = true;
-    photoPhaseRef.current = 'exit';
-    photoElapsedRef.current = 0;
+      if (dir === 'prev' && activeIndexRef.current <= 0) {
+        // Gentle horizontal bounce on the first photo without breaking the sequence
+        bounceElapsedRef.current = 0;
+        romanticAudio.playMemoryWhoosh();
+        return;
+      }
 
-    if (activeIndexRef.current >= totalMemories - 1) {
-      // Wait for the final photo exit card animation to complete cleanly,
-      // then retract the starry cone beam and smoothly close the book!
-      sparkBurstQueueRef.current.push({ count: 18, spread: 0.7 });
-    }
-  }, [totalMemories]);
+      advancingRef.current = true;
+      photoExitDirRef.current = dir;
+      exitDurationRef.current = fast ? 360 : EXIT_MS;
+      photoPhaseRef.current = 'exit';
+      photoElapsedRef.current = 0;
 
-  // Pointer/Touch handlers (exact WhatsApp Stories behavior!)
+      if (dir === 'next' && activeIndexRef.current >= totalMemories - 1) {
+        // Last photo exiting -> retract starry cone beam & smoothly close the book!
+        sparkBurstQueueRef.current.push({ count: 18, spread: 0.7 });
+      }
+    },
+    [totalMemories],
+  );
+
+  // Smart gesture disambiguation:
+  // - Press & Hold (>= 220ms, movement < 12px) => pause frame-accurately until lift
+  // - Quick Tap (no hold, no swipe) => skip to next photo
+  // - Horizontal Swipe (|dx| >= 45px && |dx| > |dy|) => right = next, left = prev (cancels Hold & Tap!)
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (bookStageRef.current !== 'photos') return;
     if (activePointerIdRef.current !== null) return;
 
     activePointerIdRef.current = e.pointerId;
+    pointerStartRef.current = { x: e.clientX, y: e.clientY };
     didHoldRef.current = false;
+    didSwipeRef.current = false;
 
     if (holdTimerRef.current !== null) {
       window.clearTimeout(holdTimerRef.current);
@@ -267,24 +290,72 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
 
     holdTimerRef.current = window.setTimeout(() => {
       holdTimerRef.current = null;
+      if (didSwipeRef.current) return;
       isHoldingRef.current = true;
       didHoldRef.current = true;
       setIsHoldingUI(true);
     }, HOLD_THRESHOLD_MS);
   };
 
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
+    const start = pointerStartRef.current;
+    if (!start || didSwipeRef.current) return;
+
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+
+    // Cancel pending Hold timer once finger drifts >= 12px
+    if ((absX >= 12 || absY >= 12) && holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+
+    // Horizontal swipe threshold: |dx| >= 45px and dominantly horizontal
+    if (absX >= 45 && absX > absY) {
+      didSwipeRef.current = true;
+      if (holdTimerRef.current !== null) {
+        window.clearTimeout(holdTimerRef.current);
+        holdTimerRef.current = null;
+      }
+      isHoldingRef.current = false;
+      didHoldRef.current = false;
+      setIsHoldingUI(false);
+
+      if (bookStageRef.current === 'photos' && photoPhaseRef.current !== 'exit') {
+        if (dx > 0) {
+          // Swipe Right => push current out right fast & bring next photo (index + 1)
+          triggerExitAndAdvance('next', true);
+        } else {
+          // Swipe Left => bring previous photo (index - 1) smoothly from right (or gentle bounce on 0)
+          triggerExitAndAdvance('prev', true);
+        }
+      }
+    }
+  };
+
   const endPointer = (e: React.PointerEvent<HTMLDivElement>, allowQuickTap: boolean) => {
     if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
     activePointerIdRef.current = null;
+    pointerStartRef.current = null;
 
     if (holdTimerRef.current !== null) {
       window.clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
     }
 
+    const wasSwiping = didSwipeRef.current;
     const wasHolding = didHoldRef.current;
+    didSwipeRef.current = false;
     isHoldingRef.current = false;
     setIsHoldingUI(false);
+
+    if (wasSwiping) {
+      // Swipe already executed immediately in handlePointerMove
+      return;
+    }
 
     if (wasHolding) {
       // Release after Press & Hold: ONLY resume animation — NEVER skip!
@@ -293,8 +364,8 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
     }
 
     if (allowQuickTap && bookStageRef.current === 'photos' && photoPhaseRef.current !== 'exit') {
-      // Quick Tap: jump straight to next photo (or exit last photo into fade-to-black!)
-      triggerExitAndAdvance();
+      // Quick Tap: jump straight to next photo (or exit last photo into closing book!)
+      triggerExitAndAdvance('next', true);
     }
   };
 
@@ -637,18 +708,39 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
         const elapsed = photoElapsedRef.current;
         const tilt = activeIndexRef.current % 2 === 0 ? 2 : -2;
 
+        // Gentle horizontal bounce when user swipes left on the very first photo (index === 0)
+        let bounceOffsetVw = 0;
+        let bounceRotZ = 0;
+        if (bounceElapsedRef.current >= 0) {
+          bounceElapsedRef.current += dtMs;
+          const bp = bounceElapsedRef.current / 420;
+          if (bp >= 1) {
+            bounceElapsedRef.current = -1;
+          } else {
+            const wave = Math.sin(bp * Math.PI * 2) * (1 - bp);
+            bounceOffsetVw = -9.5 * wave;
+            bounceRotZ = -4.2 * wave;
+          }
+        }
+
         if (phase === 'enter') {
           const p = Math.min(elapsed / ENTER_MS, 1);
           const e = easeOutBack(p);
-          const tx = (1 - easeOutCubic(p)) * -58; // sweeps in from far left
+          const enterFromRight = photoEnterDirRef.current === 'prev';
+          const dirSign = enterFromRight ? 1 : -1;
+          const tx = (1 - easeOutCubic(p)) * (58 * dirSign) + bounceOffsetVw;
           const tz = (1 - easeOutCubic(p)) * -260;
           const sc = 0.32 + Math.min(e, 1.03) * 0.68;
-          const ry = (1 - easeOutCubic(p)) * 30;
-          const rz = tilt * easeOutCubic(p) + (1 - easeOutCubic(p)) * -8;
+          const ry = (1 - easeOutCubic(p)) * (-30 * dirSign);
+          const rz = tilt * easeOutCubic(p) + (1 - easeOutCubic(p)) * (8 * dirSign) + bounceRotZ;
           const op = Math.min(1, p * 2.1);
 
           card.style.transform = `translate3d(${tx.toFixed(2)}vw, 0, ${tz.toFixed(1)}px) scale(${sc.toFixed(4)}) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg)`;
           card.style.opacity = op.toFixed(3);
+
+          if (progressBarRef.current) {
+            progressBarRef.current.style.transform = `scaleX(${(activeIndexRef.current / Math.max(totalMemories, 1)).toFixed(4)})`;
+          }
 
           if (p >= 1) {
             photoPhaseRef.current = 'hold';
@@ -658,7 +750,7 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
           const p = Math.min(elapsed / HOLD_MS, 1);
           // Living micro-zoom: 1.0 -> 1.04 continuously while held in center
           const microScale = 1 + p * 0.04;
-          card.style.transform = `translate3d(0, 0, 0) scale(${microScale.toFixed(4)}) rotateY(0deg) rotateZ(${tilt}deg)`;
+          card.style.transform = `translate3d(${bounceOffsetVw.toFixed(2)}vw, 0, 0) scale(${microScale.toFixed(4)}) rotateY(0deg) rotateZ(${(tilt + bounceRotZ).toFixed(2)}deg)`;
           card.style.opacity = '1';
 
           if (progressBarRef.current) {
@@ -666,44 +758,65 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
           }
 
           if (p >= 1) {
-            triggerExitAndAdvance();
+            triggerExitAndAdvance('next', false);
           }
         } else if (phase === 'exit') {
-          const p = Math.min(elapsed / EXIT_MS, 1);
+          const dur = exitDurationRef.current;
+          const p = Math.min(elapsed / dur, 1);
           const e = easeInCubic(p);
-          const tx = e * 62; // drifts gracefully away right
+          const goingPrev = photoExitDirRef.current === 'prev';
+          const dirSign = goingPrev ? -1 : 1;
+          const tx = e * (64 * dirSign);
           const tz = -e * 250;
           const sc = 1.04 - e * 0.72;
-          const ry = -e * 28;
-          const rz = tilt + e * 9;
+          const ry = -e * (28 * dirSign);
+          const rz = tilt + e * (9 * dirSign);
           const op = Math.max(0, 1 - Math.pow(p, 1.35));
 
           card.style.transform = `translate3d(${tx.toFixed(2)}vw, 0, ${tz.toFixed(1)}px) scale(${sc.toFixed(4)}) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg)`;
           card.style.opacity = op.toFixed(3);
 
           if (p >= 1 && stage === 'photos') {
-            const nextIdx = activeIndexRef.current + 1;
-            if (nextIdx >= totalMemories) {
-              // Last unique photo finished -> retract starry beam, close book smoothly with sparkles!
-              card.style.opacity = '0';
-              closingElapsedRef.current = 0;
-              bookStageRef.current = 'closing';
-              setBookStage('closing');
-              sparkBurstQueueRef.current.push({ count: 32, spread: 0.92 });
-              romanticAudio.playBookClose();
-            } else {
-              const nextEntry = memories[nextIdx];
-              const cachedUrl = fileUrlMapRef.current.get(nextEntry.file) ?? null;
-              activeIndexRef.current = nextIdx;
-              setActiveIndex(nextIdx);
+            if (goingPrev) {
+              const prevIdx = Math.max(0, activeIndexRef.current - 1);
+              const prevEntry = memories[prevIdx];
+              const cachedUrl = fileUrlMapRef.current.get(prevEntry.file) ?? null;
+              activeIndexRef.current = prevIdx;
+              setActiveIndex(prevIdx);
               if (cachedUrl) {
                 setActiveUrl(cachedUrl);
               }
-              syncSlidingWindow(nextIdx);
+              syncSlidingWindow(prevIdx);
+              photoEnterDirRef.current = 'prev';
               advancingRef.current = false;
               photoPhaseRef.current = 'enter';
               photoElapsedRef.current = 0;
               romanticAudio.playMemoryWhoosh();
+            } else {
+              const nextIdx = activeIndexRef.current + 1;
+              if (nextIdx >= totalMemories) {
+                // Last unique photo finished -> retract starry beam, close book smoothly with sparkles!
+                card.style.opacity = '0';
+                closingElapsedRef.current = 0;
+                bookStageRef.current = 'closing';
+                setBookStage('closing');
+                sparkBurstQueueRef.current.push({ count: 32, spread: 0.92 });
+                romanticAudio.playBookClose();
+              } else {
+                const nextEntry = memories[nextIdx];
+                const cachedUrl = fileUrlMapRef.current.get(nextEntry.file) ?? null;
+                activeIndexRef.current = nextIdx;
+                setActiveIndex(nextIdx);
+                if (cachedUrl) {
+                  setActiveUrl(cachedUrl);
+                }
+                syncSlidingWindow(nextIdx);
+                photoEnterDirRef.current = 'next';
+                advancingRef.current = false;
+                photoPhaseRef.current = 'enter';
+                photoElapsedRef.current = 0;
+                romanticAudio.playMemoryWhoosh();
+              }
             }
           }
         }
@@ -771,15 +884,16 @@ export function MemoryBookScene({ coverUrl, cryptoKey, onComplete }: MemoryBookS
         </div>
       )}
 
-      {/* 3D Floating Memory Photo Stage (WhatsApp Stories Press & Hold / Quick Tap) */}
+      {/* 3D Floating Memory Photo Stage (Press & Hold / Quick Tap / Swipe Right & Left) */}
       {bookStage === 'photos' && (
         <div
           className="memory-touch-zone"
           onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
           onPointerUp={(e) => endPointer(e, true)}
           onPointerCancel={(e) => endPointer(e, false)}
           onPointerLeave={(e) => {
-            if (isHoldingRef.current) endPointer(e, false);
+            if (isHoldingRef.current || activePointerIdRef.current !== null) endPointer(e, false);
           }}
         >
           <div className="memory-perspective">

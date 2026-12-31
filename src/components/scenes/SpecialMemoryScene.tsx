@@ -9,7 +9,14 @@ interface SpecialMemorySceneProps {
   onComplete: () => void;
 }
 
-type SpecialPhase = 'intro' | 'suspense' | 'video' | 'voice' | 'afterVoice' | 'fadeout';
+type SpecialPhase =
+  | 'intro'
+  | 'suspense'
+  | 'video'
+  | 'afterVideo'
+  | 'voice'
+  | 'afterVoice'
+  | 'fadeout';
 
 /**
  * Romantic Pink-to-Gold Audio Waveform rendered with Canvas 2D.
@@ -323,8 +330,9 @@ export function SpecialMemoryScene({
         retryTimer = null;
       }
       setPhaseVisible(false);
+      // Fade video out quietly (~0.75s), then brief calm silence before «ياروحي انتي يا دندن🥹»
       window.setTimeout(() => {
-        if (!unmountedRef.current) setPhase('voice');
+        if (!unmountedRef.current) setPhase('afterVideo');
       }, 760);
     };
 
@@ -602,6 +610,42 @@ export function SpecialMemoryScene({
     };
   }, [phase]);
 
+  // Step 3b: Calm silence (~0.6s) -> «ياروحي انتي يا دندن🥹» (~2.4s hold) -> gradual fade out -> voice scene
+  useEffect(() => {
+    if (phase !== 'afterVideo') return;
+    const timers: number[] = [];
+
+    // Keep background music completely silent during the calm 0.6s pause & phrase reveal
+    romanticAudio.setMood('silent', 0.2);
+
+    // 1. Short calm silence (~600ms) before revealing the phrase softly
+    timers.push(
+      window.setTimeout(() => {
+        if (unmountedRef.current) return;
+        setPhaseVisible(true);
+        romanticAudio.playTextSparkle(1.04);
+        backdropRef.current?.burstHearts(14, 0.5, 0.54);
+      }, 600),
+    );
+
+    // 2. Hold comfortably for ~2.4s after showing, then fade out gradually completely (~750ms)
+    timers.push(
+      window.setTimeout(() => {
+        if (!unmountedRef.current) setPhaseVisible(false);
+      }, 600 + 2400),
+    );
+
+    timers.push(
+      window.setTimeout(() => {
+        if (!unmountedRef.current) setPhase('voice');
+      }, 600 + 2400 + 820),
+    );
+
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [phase, backdropRef]);
+
   // Step 5: «وأجمل صورة في السنة» -> Gradual Fade-to-Black -> Starfield Hologram Finale!
   useEffect(() => {
     if (phase !== 'afterVoice') return;
@@ -681,6 +725,16 @@ export function SpecialMemoryScene({
           <div className="greeting-lantern-glow" aria-hidden="true" />
           <p className="special-suspense-word glow-gold">
             {CONTENT.specialMemory.suspenseWord}
+          </p>
+        </div>
+      )}
+
+      {/* Phase 3b: «ياروحي انتي يا دندن🥹» */}
+      {phase === 'afterVideo' && (
+        <div className={`special-text-beat ${phaseVisible ? 'is-shown' : ''}`}>
+          <div className="love-aura" aria-hidden="true" />
+          <p className="special-intro-text glow-gold-pink">
+            {CONTENT.specialMemory.afterVideoLine}
           </p>
         </div>
       )}

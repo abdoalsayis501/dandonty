@@ -51,6 +51,7 @@ export const CONTENT = {
   specialMemory: {
     introLine: 'وأجمل ذكرى في السنة كلها',
     suspenseWord: 'هي',
+    afterVideoLine: 'ياروحي انتي يا دندن🥹',
     voiceIntroLine: 'وأنا كمان عاوز أقولك حاجة',
     beforeHologramLine: 'وأجمل صورة في السنة',
     videoSrc: './media/special-memory.mp4',
